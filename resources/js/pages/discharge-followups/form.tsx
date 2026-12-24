@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import PageTitle from '@/components/PageTitle';
+import ThaiDatePicker from '@/components/ThaiDatePicker';
 import IconifyIcon from '@/components/wrappers/IconifyIcon';
 import MainLayout from '@/layouts/MainLayout';
 import { Alert, Badge, Button, Card, CardBody, Col, Form, InputGroup, Modal, Row, Spinner, Table } from 'react-bootstrap';
@@ -446,29 +447,100 @@ const DischargeFollowupFormPage: React.FC<FormPageProps> = ({
                         )}
 
                         {/* ── สรุปข้อมูลการนอน รพ. ครั้งนั้น (เมื่อดึงข้อมูลมาจากผู้ป่วยใน) ── */}
-                        {(data.an || data.admit_date || data.admit_reason) && (
+                        {(data.an || data.admit_date || data.admit_reason || data.phone) && (
                             <div className="p-3 mb-3 rounded-2 border border-primary-subtle bg-primary-subtle">
-                                <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
-                                    <span className="fw-bold text-primary d-flex align-items-center gap-1">
-                                        <IconifyIcon icon="tabler:clipboard-heart" className="fs-18" />
-                                        ข้อมูลการนอนโรงพยาบาลครั้งที่จำหน่าย {data.an ? `(AN: ${data.an})` : ''}
-                                    </span>
-                                    {data.los_days !== '' && data.los_days !== null && (
-                                        <Badge bg="primary">จำนวนวันนอน {data.los_days} วัน</Badge>
-                                    )}
-                                </div>
-                                <Row className="g-2 small text-dark">
-                                    <Col md={3} sm={6}>
-                                        <strong>วันนอน (รับไว้):</strong> {formatThaiSlashDate(data.admit_date) || '-'}
+                                <Row className="g-3 align-items-center">
+                                    <Col lg={8} md={7}>
+                                        <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
+                                            <span className="fw-bold text-primary d-flex align-items-center gap-1">
+                                                <IconifyIcon icon="tabler:clipboard-heart" className="fs-18" />
+                                                ข้อมูลการนอนโรงพยาบาลครั้งที่จำหน่าย {data.an ? `(AN: ${data.an})` : ''}
+                                            </span>
+                                            {data.los_days !== '' && data.los_days !== null && (
+                                                <Badge bg="primary">จำนวนวันนอน {data.los_days} วัน</Badge>
+                                            )}
+                                        </div>
+                                        <Row className="g-2 small text-dark">
+                                            <Col sm={4}>
+                                                <strong>วันนอน (รับไว้):</strong> {formatThaiSlashDate(data.admit_date) || '-'}
+                                            </Col>
+                                            <Col sm={4}>
+                                                <strong>วันจำหน่าย:</strong> {formatThaiSlashDate(data.discharge_date) || '-'}
+                                            </Col>
+                                            <Col sm={4}>
+                                                <strong>โรค/การวินิจฉัย:</strong> {data.diagnosis || '-'}
+                                            </Col>
+                                            <Col xs={12}>
+                                                <strong>อาการ / สาเหตุที่นอน รพ. ครั้งนั้น:</strong> {data.admit_reason || '-'}
+                                            </Col>
+                                        </Row>
                                     </Col>
-                                    <Col md={3} sm={6}>
-                                        <strong>วันจำหน่าย:</strong> {formatThaiSlashDate(data.discharge_date) || '-'}
-                                    </Col>
-                                    <Col md={6} sm={12}>
-                                        <strong>โรค/การวินิจฉัย:</strong> {data.diagnosis || '-'}
-                                    </Col>
-                                    <Col xs={12}>
-                                        <strong>อาการ / สาเหตุที่นอน รพ. ครั้งนั้น:</strong> {data.admit_reason || '-'}
+
+                                    <Col lg={4} md={5}>
+                                        <div
+                                            className={`bg-white rounded-3 px-3 py-2 shadow-sm border ${
+                                                data.phone ? 'border-success border-2' : 'border-warning'
+                                            }`}
+                                        >
+                                            <div className="d-flex align-items-center justify-content-between">
+                                                <div className="d-flex align-items-center gap-2">
+                                                    <div
+                                                        className={`rounded-circle d-flex align-items-center justify-content-center flex-shrink-0 ${
+                                                            data.phone
+                                                                ? 'bg-success-subtle text-success'
+                                                                : 'bg-warning-subtle text-warning'
+                                                        }`}
+                                                        style={{ width: '42px', height: '42px' }}
+                                                    >
+                                                        <IconifyIcon
+                                                            icon={data.phone ? 'tabler:phone-call' : 'tabler:phone-off'}
+                                                            className="fs-22"
+                                                        />
+                                                    </div>
+                                                    <div>
+                                                        <div className="text-muted fw-semibold" style={{ fontSize: '11.5px' }}>
+                                                            เบอร์โทรศัพท์ผู้ป่วย / ญาติ
+                                                        </div>
+                                                        {data.phone ? (
+                                                            <a
+                                                                href={`tel:${data.phone.replace(/[^0-9+]/g, '')}`}
+                                                                className="fw-bold text-success text-decoration-none d-block"
+                                                                style={{ fontSize: '1.3rem', letterSpacing: '0.5px', lineHeight: 1.2 }}
+                                                                title="คลิกเพื่อโทรออก"
+                                                            >
+                                                                {data.phone}
+                                                            </a>
+                                                        ) : (
+                                                            <div className="fw-semibold text-warning small">ไม่พบเบอร์โทรในระบบ</div>
+                                                        )}
+                                                    </div>
+                                                </div>
+
+                                                {data.phone && (
+                                                    <Button
+                                                        type="button"
+                                                        variant="outline-success"
+                                                        size="sm"
+                                                        className="px-2 py-1"
+                                                        title="คัดลอกเบอร์โทรศัพท์"
+                                                        onClick={() => {
+                                                            navigator.clipboard.writeText(data.phone);
+                                                            Swal.fire({
+                                                                icon: 'success',
+                                                                title: 'คัดลอกเบอร์โทรศัพท์แล้ว',
+                                                                text: data.phone,
+                                                                timer: 1200,
+                                                                showConfirmButton: false,
+                                                                toast: true,
+                                                                position: 'top-end',
+                                                            });
+                                                        }}
+                                                    >
+                                                        <IconifyIcon icon="tabler:copy" className="fs-16" />
+                                                    </Button>
+                                                )}
+                                            </div>
+                                        </div>
                                     </Col>
                                 </Row>
                             </div>
@@ -477,7 +549,7 @@ const DischargeFollowupFormPage: React.FC<FormPageProps> = ({
                         {/* ══════════════════════════════════════════════════════════════
                             หมวดที่ 1: ข้อมูลผู้ป่วย
                         ══════════════════════════════════════════════════════════════ */}
-                        <div className="border rounded-2 mb-4 overflow-hidden">
+                        <div className="border rounded-2 mb-4">
                             <div style={SECTION_HEADER_STYLE} className="d-flex align-items-center justify-content-between flex-wrap gap-2">
                                 <span className="d-flex align-items-center gap-2">
                                     <IconifyIcon icon="tabler:user-heart" className="fs-20" />
@@ -605,20 +677,22 @@ const DischargeFollowupFormPage: React.FC<FormPageProps> = ({
 
                                     {/* แถว 3: วันนอน, วันที่จำหน่าย, จำนวนวันนอน, เบอร์โทรศัพท์ */}
                                     <Col lg={3} md={4}>
-                                        <Form.Label className="fw-semibold mb-1">วันที่รับไว้ (วันนอน)</Form.Label>
-                                        <Form.Control
-                                            type="date"
+                                        <Form.Label className="fw-semibold mb-1">
+                                            วันที่รับไว้ (วันนอน) <span className="badge bg-primary-subtle text-primary fs-11">พ.ศ.</span>
+                                        </Form.Label>
+                                        <ThaiDatePicker
                                             value={data.admit_date}
-                                            onChange={(e) => setData('admit_date', e.target.value)}
+                                            onChange={(val) => setData('admit_date', val)}
                                         />
                                     </Col>
 
                                     <Col lg={3} md={4}>
-                                        <Form.Label className="fw-semibold mb-1">วันที่จำหน่าย</Form.Label>
-                                        <Form.Control
-                                            type="date"
+                                        <Form.Label className="fw-semibold mb-1">
+                                            วันที่จำหน่าย <span className="badge bg-primary-subtle text-primary fs-11">พ.ศ.</span>
+                                        </Form.Label>
+                                        <ThaiDatePicker
                                             value={data.discharge_date}
-                                            onChange={(e) => setData('discharge_date', e.target.value)}
+                                            onChange={(val) => setData('discharge_date', val)}
                                             isInvalid={!!errors.discharge_date}
                                         />
                                     </Col>
@@ -671,16 +745,15 @@ const DischargeFollowupFormPage: React.FC<FormPageProps> = ({
                                     {/* แถว 4: วันที่โทร, เวลา, ครั้งที่, ผู้ให้ข้อมูล */}
                                     <Col lg={3} md={4}>
                                         <Form.Label className="fw-semibold mb-1">
-                                            วันที่โทร <span className="text-danger">*</span>
+                                            วันที่โทร <span className="badge bg-primary-subtle text-primary fs-11">พ.ศ.</span>{' '}
+                                            <span className="text-danger">*</span>
                                         </Form.Label>
-                                        <Form.Control
-                                            type="date"
+                                        <ThaiDatePicker
                                             value={data.call_date}
-                                            onChange={(e) => setData('call_date', e.target.value)}
+                                            onChange={(val) => setData('call_date', val)}
                                             isInvalid={!!errors.call_date}
-                                            required
                                         />
-                                        <Form.Control.Feedback type="invalid">{errors.call_date}</Form.Control.Feedback>
+                                        {errors.call_date && <div className="invalid-feedback d-block">{errors.call_date}</div>}
                                     </Col>
 
                                     <Col lg={2} md={4}>
@@ -746,15 +819,18 @@ const DischargeFollowupFormPage: React.FC<FormPageProps> = ({
                                                     }}
                                                 />
                                             </Col>
-                                            <Col sm={4} md={3}>
-                                                <InputGroup size="sm">
-                                                    <InputGroup.Text className="bg-light">นัดโทรซ้ำวันที่</InputGroup.Text>
-                                                    <Form.Control
-                                                        type="date"
-                                                        value={data.repeat_call_date}
-                                                        onChange={(e) => setData('repeat_call_date', e.target.value)}
-                                                    />
-                                                </InputGroup>
+                                            <Col sm={5} md={4}>
+                                                <div className="d-flex align-items-start gap-2">
+                                                    <span className="small text-muted text-nowrap pt-2">นัดโทรซ้ำวันที่:</span>
+                                                    <div className="flex-grow-1">
+                                                        <ThaiDatePicker
+                                                            size="sm"
+                                                            value={data.repeat_call_date}
+                                                            onChange={(val) => setData('repeat_call_date', val)}
+                                                            placeholder="วว/ดด/ปปปป (พ.ศ.)"
+                                                        />
+                                                    </div>
+                                                </div>
                                             </Col>
                                             <Col xs="auto">
                                                 <FormCheckTile
@@ -788,7 +864,7 @@ const DischargeFollowupFormPage: React.FC<FormPageProps> = ({
                         {/* ══════════════════════════════════════════════════════════════
                             หมวดที่ 2: ผลการติดตามเยี่ยม (กรณีติดต่อได้)
                         ══════════════════════════════════════════════════════════════ */}
-                        <div className="border rounded-2 mb-4 overflow-hidden">
+                        <div className="border rounded-2 mb-4">
                             <div style={SECTION_HEADER_STYLE} className="d-flex align-items-center gap-2">
                                 <IconifyIcon icon="tabler:stethoscope" className="fs-20" />
                                 <span>ผลการติดตามเยี่ยม (กรณีติดต่อได้)</span>
@@ -887,7 +963,7 @@ const DischargeFollowupFormPage: React.FC<FormPageProps> = ({
                         {/* ══════════════════════════════════════════════════════════════
                             หมวดที่ 3: ปัญหาที่พบและการแก้ไขเบื้องต้น (กรอกเมื่อพบปัญหา)
                         ══════════════════════════════════════════════════════════════ */}
-                        <div className="border rounded-2 mb-4 overflow-hidden">
+                        <div className="border rounded-2 mb-4">
                             <div style={SECTION_HEADER_STYLE} className="d-flex align-items-center gap-2">
                                 <IconifyIcon icon="tabler:first-aid-kit" className="fs-20" />
                                 <span>ปัญหาที่พบและการแก้ไขเบื้องต้น (กรอกเมื่อพบปัญหา)</span>
@@ -977,11 +1053,12 @@ const DischargeFollowupFormPage: React.FC<FormPageProps> = ({
                                     </Col>
 
                                     <Col lg={3} md={5}>
-                                        <Form.Label className="fw-semibold mb-1">นัดติดตาม</Form.Label>
-                                        <Form.Control
-                                            type="date"
+                                        <Form.Label className="fw-semibold mb-1">
+                                            นัดติดตาม <span className="badge bg-primary-subtle text-primary fs-11">พ.ศ.</span>
+                                        </Form.Label>
+                                        <ThaiDatePicker
                                             value={data.next_followup_date}
-                                            onChange={(e) => setData('next_followup_date', e.target.value)}
+                                            onChange={(val) => setData('next_followup_date', val)}
                                         />
                                     </Col>
                                 </Row>
@@ -991,7 +1068,7 @@ const DischargeFollowupFormPage: React.FC<FormPageProps> = ({
                         {/* ══════════════════════════════════════════════════════════════
                             หมวดที่ 4: การส่งต่อข้อมูลสู่ศูนย์คุณภาพ
                         ══════════════════════════════════════════════════════════════ */}
-                        <div className="border rounded-2 mb-3 overflow-hidden">
+                        <div className="border rounded-2 mb-3">
                             <div style={SECTION_HEADER_STYLE} className="d-flex align-items-center gap-2">
                                 <IconifyIcon icon="tabler:shield-check" className="fs-20" />
                                 <span>การส่งต่อข้อมูลสู่ศูนย์คุณภาพ</span>
@@ -1024,11 +1101,12 @@ const DischargeFollowupFormPage: React.FC<FormPageProps> = ({
                                     </Col>
 
                                     <Col lg={3} md={4}>
-                                        <Form.Label className="fw-semibold mb-1">วันที่ส่ง</Form.Label>
-                                        <Form.Control
-                                            type="date"
+                                        <Form.Label className="fw-semibold mb-1">
+                                            วันที่ส่ง <span className="badge bg-primary-subtle text-primary fs-11">พ.ศ.</span>
+                                        </Form.Label>
+                                        <ThaiDatePicker
                                             value={data.referral_date}
-                                            onChange={(e) => setData('referral_date', e.target.value)}
+                                            onChange={(val) => setData('referral_date', val)}
                                         />
                                     </Col>
 
@@ -1144,7 +1222,7 @@ const DischargeFollowupFormPage: React.FC<FormPageProps> = ({
                         <span>เลือกรายชื่อผู้ป่วยในที่จำหน่ายแล้ว (ย้อนหลังไม่เกิน 1 เดือน)</span>
                     </Modal.Title>
                 </Modal.Header>
-                <Modal.Body>
+                <Modal.Body style={{ minHeight: '460px' }}>
                     <Row className="g-2 mb-3 align-items-end">
                         <Col md={3}>
                             <Form.Label className="small fw-semibold mb-1">หอผู้ป่วยใน (ตึก)</Form.Label>
@@ -1158,25 +1236,29 @@ const DischargeFollowupFormPage: React.FC<FormPageProps> = ({
                             </Form.Select>
                         </Col>
                         <Col md={2}>
-                            <Form.Label className="small fw-semibold mb-1">จำหน่ายตั้งแต่</Form.Label>
-                            <Form.Control
-                                type="date"
+                            <Form.Label className="small fw-semibold mb-1">
+                                จำหน่ายตั้งแต่ <span className="badge bg-primary-subtle text-primary fs-10">พ.ศ.</span>
+                            </Form.Label>
+                            <ThaiDatePicker
                                 size="sm"
-                                min={dischargeWindow?.min_date}
-                                max={pickerEndDate || dischargeWindow?.max_date}
+                                showThaiDatePreview={false}
+                                minDate={dischargeWindow?.min_date}
+                                maxDate={pickerEndDate || dischargeWindow?.max_date}
                                 value={pickerStartDate}
-                                onChange={(e) => setPickerStartDate(e.target.value)}
+                                onChange={(val) => setPickerStartDate(val)}
                             />
                         </Col>
                         <Col md={2}>
-                            <Form.Label className="small fw-semibold mb-1">ถึงวันที่</Form.Label>
-                            <Form.Control
-                                type="date"
+                            <Form.Label className="small fw-semibold mb-1">
+                                ถึงวันที่ <span className="badge bg-primary-subtle text-primary fs-10">พ.ศ.</span>
+                            </Form.Label>
+                            <ThaiDatePicker
                                 size="sm"
-                                min={pickerStartDate || dischargeWindow?.min_date}
-                                max={dischargeWindow?.max_date}
+                                showThaiDatePreview={false}
+                                minDate={pickerStartDate || dischargeWindow?.min_date}
+                                maxDate={dischargeWindow?.max_date}
                                 value={pickerEndDate}
-                                onChange={(e) => setPickerEndDate(e.target.value)}
+                                onChange={(val) => setPickerEndDate(val)}
                             />
                         </Col>
                         <Col md={3}>

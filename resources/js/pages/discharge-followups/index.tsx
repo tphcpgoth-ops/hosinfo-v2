@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import PageTitle from '@/components/PageTitle';
+import ThaiDatePicker from '@/components/ThaiDatePicker';
 import IconifyIcon from '@/components/wrappers/IconifyIcon';
 import MainLayout from '@/layouts/MainLayout';
 import { Alert, Badge, Button, Card, CardBody, Col, Form, Nav, Row, Spinner, Table } from 'react-bootstrap';
@@ -586,29 +587,29 @@ const DischargeFollowupIndexPage: React.FC<IndexProps> = ({
 
                                 <Col lg={2} md={3} sm={6}>
                                     <Form.Label className="small fw-semibold text-muted mb-1">
-                                        จำหน่ายตั้งแต่ (ไม่เกิน 1 เดือน)
+                                        จำหน่ายตั้งแต่ <span className="badge bg-primary-subtle text-primary fs-10">พ.ศ.</span>
                                     </Form.Label>
-                                    <Form.Control
-                                        type="date"
+                                    <ThaiDatePicker
                                         size="sm"
-                                        style={{ minHeight: '36px' }}
-                                        min={dischargeWindow?.min_date}
-                                        max={dchEndDate || dischargeWindow?.max_date}
+                                        showThaiDatePreview={false}
+                                        minDate={dischargeWindow?.min_date}
+                                        maxDate={dchEndDate || dischargeWindow?.max_date}
                                         value={dchStartDate}
-                                        onChange={(e) => setDchStartDate(e.target.value)}
+                                        onChange={(val) => setDchStartDate(val)}
                                     />
                                 </Col>
 
                                 <Col lg={2} md={3} sm={6}>
-                                    <Form.Label className="small fw-semibold text-muted mb-1">ถึงวันที่จำหน่าย</Form.Label>
-                                    <Form.Control
-                                        type="date"
+                                    <Form.Label className="small fw-semibold text-muted mb-1">
+                                        ถึงวันที่จำหน่าย <span className="badge bg-primary-subtle text-primary fs-10">พ.ศ.</span>
+                                    </Form.Label>
+                                    <ThaiDatePicker
                                         size="sm"
-                                        style={{ minHeight: '36px' }}
-                                        min={dchStartDate || dischargeWindow?.min_date}
-                                        max={dischargeWindow?.max_date}
+                                        showThaiDatePreview={false}
+                                        minDate={dchStartDate || dischargeWindow?.min_date}
+                                        maxDate={dischargeWindow?.max_date}
                                         value={dchEndDate}
-                                        onChange={(e) => setDchEndDate(e.target.value)}
+                                        onChange={(val) => setDchEndDate(val)}
                                     />
                                 </Col>
 
@@ -987,14 +988,14 @@ const DischargeFollowupIndexPage: React.FC<IndexProps> = ({
                                 </Col>
 
                                 <Col lg={2} md={3} sm={6}>
-                                    <Form.Label className="small fw-semibold text-muted mb-1">วันที่โทร (เริ่มต้น)</Form.Label>
-                                    <Form.Control
-                                        type="date"
+                                    <Form.Label className="small fw-semibold text-muted mb-1">
+                                        วันที่โทร (เริ่มต้น) <span className="badge bg-primary-subtle text-primary fs-10">พ.ศ.</span>
+                                    </Form.Label>
+                                    <ThaiDatePicker
                                         size="sm"
-                                        style={{ minHeight: '36px' }}
+                                        showThaiDatePreview={false}
                                         value={startDate}
-                                        onChange={(e) => {
-                                            const val = e.target.value;
+                                        onChange={(val) => {
                                             setStartDate(val);
                                             setCurrentPage(1);
                                             applyServerFilters({ start_date: val });
@@ -1003,14 +1004,14 @@ const DischargeFollowupIndexPage: React.FC<IndexProps> = ({
                                 </Col>
 
                                 <Col lg={2} md={3} sm={6}>
-                                    <Form.Label className="small fw-semibold text-muted mb-1">ถึงวันที่</Form.Label>
-                                    <Form.Control
-                                        type="date"
+                                    <Form.Label className="small fw-semibold text-muted mb-1">
+                                        ถึงวันที่ <span className="badge bg-primary-subtle text-primary fs-10">พ.ศ.</span>
+                                    </Form.Label>
+                                    <ThaiDatePicker
                                         size="sm"
-                                        style={{ minHeight: '36px' }}
+                                        showThaiDatePreview={false}
                                         value={endDate}
-                                        onChange={(e) => {
-                                            const val = e.target.value;
+                                        onChange={(val) => {
                                             setEndDate(val);
                                             setCurrentPage(1);
                                             applyServerFilters({ end_date: val });

@@ -104,6 +104,11 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/tools/hosxp-data-enrichment', [\App\Http\Controllers\DataEnrichmentController::class, 'index'])->name('tools.hosxp-data-enrichment');
     Route::post('/tools/hosxp-data-enrichment/lookup', [\App\Http\Controllers\DataEnrichmentController::class, 'lookup'])->name('tools.hosxp-data-enrichment.lookup');
 
+    // บันทึกการโทรติดตามผู้ป่วยหลังจำหน่าย (Post-Discharge Telephone Follow-up)
+    Route::get('/discharge-followups/discharged-patients', [\App\Http\Controllers\DischargeFollowupController::class, 'dischargedPatients'])->name('discharge-followups.discharged-patients');
+    Route::post('/discharge-followups/lookup-patient', [\App\Http\Controllers\DischargeFollowupController::class, 'lookupPatient'])->name('discharge-followups.lookup-patient');
+    Route::resource('discharge-followups', \App\Http\Controllers\DischargeFollowupController::class);
+
 });
 
 // osen theme pages

@@ -137,6 +137,13 @@ export const MENU_ITEMS: MenuItemType[] = [
         url: '/end-user-reports',
         roles: ['admin', 'head', 'user'],
     },
+    {
+        key: 'discharge-followups',
+        label: 'ติดตามผู้ป่วยหลังจำหน่าย',
+        icon: 'tabler:phone-call',
+        url: '/discharge-followups',
+        roles: ['admin', 'head', 'user'],
+    },
     // {
     //     key: 'data-enrichment',
     //     label: 'ดึงข้อมูล HOSxP จาก Excel',
@@ -349,6 +356,14 @@ export const HORIZONTAL_MENU_ITEM: MenuItemType[] = [
                 key: 'reports',
                 label: 'รายงาน End User',
                 url: '/end-user-reports',
+                parentKey: 'dashboards',
+                roles: ['admin', 'head', 'user'],
+            },
+            {
+                key: 'discharge-followups',
+                label: 'ติดตามผู้ป่วยหลังจำหน่าย',
+                icon: 'tabler:phone-call',
+                url: '/discharge-followups',
                 parentKey: 'dashboards',
                 roles: ['admin', 'head', 'user'],
             },

@@ -11,12 +11,11 @@ import WardDetailPage from './WardDetailPage';
 import DailyActivityReport from './components/DailyActivityReport';
 
 const IpdStatsPage = ({ api_token, external_api_url }: { api_token: string, external_api_url: string }) => {
-    // Read the ward query parameter from the URL
-    const [wardId, setWardId] = useState<string | null>(null);
-    useEffect(() => {
-        const queryParams = new URLSearchParams(window.location.search);
-        setWardId(queryParams.get('ward'));
-    }, []);
+    // Read the ward query parameter from the URL synchronously on initial render so we don't fire 9 annual stats queries when viewing a specific ward bed monitor
+    const [wardId, setWardId] = useState<string | null>(() => {
+        if (typeof window === 'undefined') return null;
+        return new URLSearchParams(window.location.search).get('ward');
+    });
 
     const { auth, wards } = usePage<any>().props;
 
@@ -79,8 +78,10 @@ const IpdStatsPage = ({ api_token, external_api_url }: { api_token: string, exte
     };
 
     useEffect(() => {
-        fetchData(fiscalYear);
-    }, [fiscalYear]);
+        if (!wardId) {
+            fetchData(fiscalYear);
+        }
+    }, [fiscalYear, wardId]);
 
     const monthNames = ['ต.ค.', 'พ.ย.', 'ธ.ค.', 'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.'];
     
@@ -146,12 +147,13 @@ const IpdStatsPage = ({ api_token, external_api_url }: { api_token: string, exte
         <MainLayout>
             {wardId ? (
                 <>
-                    <PageTitle title="ข้อมูลผู้ป่วยใน" subTitle="Ward Detail" />
+                    <PageTitle title="มอนิเตอร์เตียงผู้ป่วยใน (Live IPD Bed Monitor)" subTitle="ระบบเฝ้าระวังหอผู้ป่วย" />
                     <WardDetailPage 
                         wardId={wardId} 
                         api_token={api_token} 
                         external_api_url={external_api_url} 
                         wards={wards || []} 
+                        onWardChange={(nextWard) => setWardId(nextWard)}
                     />
                 </>
             ) : (

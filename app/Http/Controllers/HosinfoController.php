@@ -34,8 +34,18 @@ class HosinfoController extends Controller
         ]);
     }
 
-    public function ipd()
+    public function ipd(Request $request)
     {
+        // หน้าแสดงตึกผู้ป่วยใน (?ward=XX) ต้องเป็นเจ้าหน้าที่ที่เข้าสู่ระบบแล้วเท่านั้น
+        if ($request->filled('ward')) {
+            if (!auth()->check()) {
+                return redirect()->guest(route('login'));
+            }
+            if (!in_array(auth()->user()->role, ['admin', 'head', 'user'], true)) {
+                return redirect()->route('hosinfo.ipd')->with('error', 'เฉพาะเจ้าหน้าที่ที่ได้รับสิทธิ์เท่านั้นที่สามารถเข้าดูข้อมูลตึกผู้ป่วยในได้');
+            }
+        }
+
         return Inertia::render('hosinfo/ipd/index', [
             'api_token' => JwtService::generateToken(),
             'external_api_url' => env('VITE_EXTERNAL_API_URL', 'http://127.0.0.1:8800')

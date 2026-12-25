@@ -61,6 +61,22 @@ Route::get('/hosinfo/last-update', [HosinfoController::class, 'lastUpdate'])->na
 
 Route::middleware(['auth', 'verified'])->group(function () {
 
+    // ระบบ Live IPD Bed Monitor & ตั้งค่าแจ้งเตือนตึกผู้ป่วยใน (ต้อง Login เจ้าหน้าที่ก่อนเสมอ)
+    Route::prefix('hosinfo/ipd/monitor')->name('hosinfo.ipd.monitor.')->group(function () {
+        Route::get('/config', [\App\Http\Controllers\IpdBedMonitorController::class, 'getConfig'])->name('config');
+        Route::post('/ack', [\App\Http\Controllers\IpdBedMonitorController::class, 'acknowledgeAlert'])->name('ack');
+        Route::post('/line-notify', [\App\Http\Controllers\IpdBedMonitorController::class, 'dispatchLineAlerts'])->name('line-notify');
+
+        // เฉพาะสิทธิ์ Admin / Head (ตรวจสอบสิทธิ์ใน Controller)
+        Route::post('/settings', [\App\Http\Controllers\IpdBedMonitorController::class, 'saveSettings'])->name('settings.save');
+        Route::post('/line-test', [\App\Http\Controllers\IpdBedMonitorController::class, 'testLineAlert'])->name('line-test');
+        Route::post('/rules', [\App\Http\Controllers\IpdBedMonitorController::class, 'storeRule'])->name('rules.store');
+        Route::put('/rules/{id}', [\App\Http\Controllers\IpdBedMonitorController::class, 'updateRule'])->whereNumber('id')->name('rules.update');
+        Route::post('/rules/{id}/toggle', [\App\Http\Controllers\IpdBedMonitorController::class, 'toggleRule'])->whereNumber('id')->name('rules.toggle');
+        Route::delete('/rules/{id}', [\App\Http\Controllers\IpdBedMonitorController::class, 'destroyRule'])->whereNumber('id')->name('rules.destroy');
+        Route::post('/rules/reset', [\App\Http\Controllers\IpdBedMonitorController::class, 'resetWardRules'])->name('rules.reset');
+    });
+
 
     Route::get('/kpis/summary', [KpiController::class, 'summary'])->name('kpi-summary');
     Route::get('/kpis', [KpiController::class, 'kpis']);

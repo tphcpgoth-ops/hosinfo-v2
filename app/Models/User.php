@@ -24,10 +24,17 @@ class User extends Authenticatable
         'password',
         'role',
         'department_id',
+        'phone',
         'thaid_id',
         'pid',
         'moph_id',
         'is_active',
+        'line_user_id',
+        'line_display_name',
+        'line_picture_url',
+        'line_linked_at',
+        'line_link_code',
+        'line_link_expires_at',
     ];
 
     /**
@@ -38,6 +45,7 @@ class User extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'line_link_code',
     ];
 
     /**
@@ -50,7 +58,21 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'line_linked_at' => 'datetime',
+            'line_link_expires_at' => 'datetime',
         ];
+    }
+
+    /**
+     * ตรวจสอบว่าเป็นเจ้าหน้าที่รับงานโสตศิลป์หรือผู้ดูแลระบบหรือไม่
+     */
+    public function isMediaStaff(): bool
+    {
+        if ($this->role === 'admin') {
+            return true;
+        }
+        $staffDeptIds = \App\Models\MediaSetting::getStaffDepartmentIds();
+        return $this->department_id && in_array((int) $this->department_id, $staffDeptIds, true);
     }
 
     /**

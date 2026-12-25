@@ -144,6 +144,35 @@ export const MENU_ITEMS: MenuItemType[] = [
         url: '/discharge-followups',
         roles: ['admin', 'head', 'user'],
     },
+    {
+        key: 'media-service',
+        label: 'งานโสตศิลป์',
+        icon: 'tabler:palette',
+        roles: ['admin', 'head', 'user'],
+        children: [
+            {
+                key: 'media_jobs_my',
+                label: 'สั่งงาน / งานของฉัน',
+                url: '/media-jobs',
+                parentKey: 'media-service',
+                roles: ['admin', 'head', 'user'],
+            },
+            {
+                key: 'media_jobs_queue',
+                label: 'คิวงานและปฏิทินโสตศิลป์',
+                url: '/media-jobs/queue',
+                parentKey: 'media-service',
+                roles: ['admin', 'head', 'user'],
+            },
+            {
+                key: 'media_jobs_dashboard',
+                label: 'สรุปผลงานโสตศิลป์',
+                url: '/media-jobs/dashboard',
+                parentKey: 'media-service',
+                roles: ['admin', 'head', 'user'],
+            },
+        ],
+    },
     // {
     //     key: 'data-enrichment',
     //     label: 'ดึงข้อมูล HOSxP จาก Excel',
@@ -221,6 +250,13 @@ export const MENU_ITEMS: MenuItemType[] = [
         label: 'จัดการหน่วยงาน/แผนก',
         icon: 'tabler:building-hospital',
         url: '/departments',
+        roles: ['admin'],
+    },
+    {
+        key: 'line-oa-settings',
+        label: 'ตั้งค่า LINE OA สมาชิก',
+        icon: 'tabler:brand-line',
+        url: '/users/line-oa-settings',
         roles: ['admin'],
     },
 ];
@@ -367,6 +403,36 @@ export const HORIZONTAL_MENU_ITEM: MenuItemType[] = [
                 parentKey: 'dashboards',
                 roles: ['admin', 'head', 'user'],
             },
+            {
+                key: 'media-service',
+                label: 'งานโสตศิลป์',
+                icon: 'tabler:palette',
+                parentKey: 'dashboards',
+                roles: ['admin', 'head', 'user'],
+                children: [
+                    {
+                        key: 'media_jobs_my',
+                        label: 'สั่งงาน / งานของฉัน',
+                        url: '/media-jobs',
+                        parentKey: 'media-service',
+                        roles: ['admin', 'head', 'user'],
+                    },
+                    {
+                        key: 'media_jobs_queue',
+                        label: 'คิวงานและปฏิทินโสตศิลป์',
+                        url: '/media-jobs/queue',
+                        parentKey: 'media-service',
+                        roles: ['admin', 'head', 'user'],
+                    },
+                    {
+                        key: 'media_jobs_dashboard',
+                        label: 'สรุปผลงานโสตศิลป์',
+                        url: '/media-jobs/dashboard',
+                        parentKey: 'media-service',
+                        roles: ['admin', 'head', 'user'],
+                    },
+                ],
+            },
             // {
             //     key: 'data-enrichment',
             //     label: 'ดึงข้อมูล HOSxP จาก Excel',
@@ -422,6 +488,13 @@ export const HORIZONTAL_MENU_ITEM: MenuItemType[] = [
                 label: 'จัดการหน่วยงาน/แผนก',
                 icon: 'tabler:building-hospital',
                 url: '/departments',
+                roles: ['admin'],
+            },
+            {
+                key: 'line-oa-settings',
+                label: 'ตั้งค่า LINE OA สมาชิก',
+                icon: 'tabler:brand-line',
+                url: '/users/line-oa-settings',
                 roles: ['admin'],
             },
             // {

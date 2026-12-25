@@ -47,9 +47,21 @@ const ProfileDropdown = () => {
                                 <IconifyIcon icon="tabler:user-hexagon" className="me-1 fs-17 align-middle" />
                                 <span className="align-middle">บัญชีของฉัน</span>
                             </DropdownItem>
+                            <DropdownItem as={Link} href="/users/profile#line-oa" className="d-flex align-items-center justify-content-between">
+                                <span>
+                                    <IconifyIcon icon="tabler:brand-line" className="me-1 fs-17 align-middle text-success" />
+                                    <span className="align-middle">ผูกบัญชี LINE OA</span>
+                                </span>
+                                <span
+                                    className={`badge ms-2 ${(auth.user as any)?.line_user_id ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-muted'}`}
+                                    style={{ fontSize: '10px' }}
+                                >
+                                    {(auth.user as any)?.line_user_id ? 'เชื่อมแล้ว' : 'ยังไม่ผูก'}
+                                </span>
+                            </DropdownItem>
                             <DropdownItem as={Link} href={route('users.edit', auth.user.id)}>
                                 <IconifyIcon icon="tabler:lock" className="me-1 fs-17 align-middle" />
-                                <span className="align-middle">เปลี่ยนรหัสผ่าน</span>
+                                <span className="align-middle">แก้ไขข้อมูล / รหัสผ่าน</span>
                             </DropdownItem>
                             {/* <DropdownItem>
                                 <IconifyIcon icon="tabler:settings" className="me-1 fs-17 align-middle" />

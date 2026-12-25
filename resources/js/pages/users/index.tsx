@@ -13,8 +13,11 @@ interface User {
     id: number;
     name: string;
     email: string;
+    phone?: string | null;
     role: string;
     avatar?: string;
+    line_user_id?: string | null;
+    line_display_name?: string | null;
     department?: {
         dp_name: string;
     };
@@ -69,9 +72,12 @@ const UsersPage = ({ users }: Props) => {
             <Row>
                 <Col xs={12}>
                     <Card>
-                        <div className="card-header d-flex align-items-center justify-content-between border-bottom border-light">
-                            <h4 className="header-title">รายชื่อผู้ใช้งาน</h4>
-                            <div>
+                        <div className="card-header d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom border-light">
+                            <h4 className="header-title mb-0">รายชื่อผู้ใช้งานระบบสมาชิก</h4>
+                            <div className="d-flex flex-wrap gap-2">
+                                <Link href="/users/line-oa-settings" className="btn btn-outline-success">
+                                    <IconifyIcon icon="tabler:brand-line" className="me-1 fs-18" /> ตั้งค่า LINE OA & QR สมาชิก
+                                </Link>
                                 <Link href={route('users.create')} className="btn btn-success bg-gradient">
                                     <IconifyIcon icon="tabler:plus" className="me-1" /> เพิ่มผู้ใช้งาน
                                 </Link>
@@ -84,6 +90,7 @@ const UsersPage = ({ users }: Props) => {
                                 user.name,
                                 user.email,
                                 user.department?.dp_name || '-',
+                                user.line_display_name || (user.line_user_id ? 'เชื่อมต่อแล้ว' : ''),
                                 user.role,
                                 user.is_active,
                                 user
@@ -96,12 +103,15 @@ const UsersPage = ({ users }: Props) => {
                                 {
                                     name: 'ชื่อ-นามสกุล',
                                     formatter: (name: string, row: any) => {
-                                        const user = row?.cells?.[6]?.data;
+                                        const user = row?.cells?.[7]?.data;
                                         const src = user?.avatar ? `/storage/${user.avatar}` : defaultAvatar;
                                         return html(
                                             `<div class="d-flex align-items-center">
                                                 <img src="${src}" class="avatar-sm rounded-circle me-2" style="object-fit:cover;width:36px;height:36px" alt="avatar" onerror="this.style.display='none'" />
-                                                <span class="text-dark fw-medium">${name || ''}</span>
+                                                <div>
+                                                    <div class="text-dark fw-medium">${name || ''}</div>
+                                                    ${user?.phone ? `<div class="text-muted small">${user.phone}</div>` : ''}
+                                                </div>
                                             </div>`
                                         );
                                     }
@@ -111,6 +121,19 @@ const UsersPage = ({ users }: Props) => {
                                 },
                                 {
                                     name: 'หน่วยงาน/แผนก',
+                                },
+                                {
+                                    name: 'LINE OA',
+                                    formatter: (lineName: string) => {
+                                        if (lineName) {
+                                            return html(
+                                                `<span class="badge bg-success-subtle text-success border border-success-subtle">
+                                                    <iconify-icon icon="tabler:brand-line" class="me-1 align-middle"></iconify-icon>${lineName}
+                                                </span>`
+                                            );
+                                        }
+                                        return html(`<span class="badge bg-light text-muted border">ยังไม่ผูก</span>`);
+                                    }
                                 },
                                 {
                                     name: 'บทบาท (Role)',
@@ -167,7 +190,7 @@ const UsersPage = ({ users }: Props) => {
                             search={{
                                 enabled: true,
                                 selector: (cell: any, _rowIndex: number, cellIndex: number) => {
-                                    if (cellIndex === 6) return '';
+                                    if (cellIndex === 7) return '';
                                     return cell !== null && cell !== undefined ? String(cell) : '';
                                 }
                             }}

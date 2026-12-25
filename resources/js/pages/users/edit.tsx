@@ -1,17 +1,21 @@
 import PageTitle from '@/components/PageTitle';
 import MainLayout from '@/layouts/MainLayout';
-import { Link, useForm, usePage } from '@inertiajs/react';
-import { Button, Card, CardBody, CardHeader, CardTitle, Col, Row, Form, ButtonGroup, ToggleButton } from 'react-bootstrap';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
+import { Button, Card, CardBody, CardHeader, CardTitle, Col, Row, Badge } from 'react-bootstrap';
 import IconifyIcon from '@/components/wrappers/IconifyIcon';
 import Select from 'react-select';
+import Swal from 'sweetalert2';
 import { useNotificationContext } from '@/context/useNotificationContext';
 interface User {
     id: number;
     name: string;
     email: string;
+    phone?: string | null;
     role: string;
     department_id: number | null;
     is_active: boolean;
+    line_user_id?: string | null;
+    line_display_name?: string | null;
 }
 
 interface Props {
@@ -27,6 +31,7 @@ const EditUserPage = ({ user, departments }: Props) => {
     const { data, setData, put, processing, errors } = useForm({
         name: user.name,
         email: user.email,
+        phone: user.phone || '',
         role: user.role,
         department_id: user.department_id || '',
         password: '',
@@ -74,7 +79,7 @@ const EditUserPage = ({ user, departments }: Props) => {
                         <CardBody>
                             <form onSubmit={submit}>
                                 <Row className="g-3">
-                                    <Col md={12}>
+                                    <Col md={6}>
                                         <label className="form-label">ชื่อ-นามสกุล</label>
                                         <input
                                             type="text"
@@ -84,6 +89,18 @@ const EditUserPage = ({ user, departments }: Props) => {
                                             placeholder="กรอกชื่อ-นามสกุล"
                                         />
                                         {errors.name && <div className="invalid-feedback">{errors.name}</div>}
+                                    </Col>
+
+                                    <Col md={6}>
+                                        <label className="form-label">เบอร์โทรศัพท์ติดต่อ / เบอร์ภายใน</label>
+                                        <input
+                                            type="text"
+                                            className={`form-control ${(errors as any).phone ? 'is-invalid' : ''}`}
+                                            value={data.phone}
+                                            onChange={(e) => setData('phone', e.target.value)}
+                                            placeholder="เช่น 08x-xxx-xxxx หรือ ต่อ 1234"
+                                        />
+                                        {(errors as any).phone && <div className="invalid-feedback">{(errors as any).phone}</div>}
                                     </Col>
 
                                     <Col md={6}>
@@ -139,6 +156,56 @@ const EditUserPage = ({ user, departments }: Props) => {
                                             <label htmlFor="is_active" data-on-label="เปิด" data-off-label="ปิด" className="mb-0" />
                                         </div>
                                         {errors.is_active && <div className="text-danger fs-13 mt-1">{errors.is_active}</div>}
+                                    </Col>
+
+                                    <Col md={12}>
+                                        <div className="p-3 rounded-3 border bg-light-subtle d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                            <div className="d-flex align-items-center gap-2">
+                                                <IconifyIcon icon="tabler:brand-line" className="fs-24 text-success" />
+                                                <div>
+                                                    <div className="fw-semibold text-dark small">การผูกบัญชี LINE Official Account (LINE OA)</div>
+                                                    {user.line_user_id ? (
+                                                        <div className="small text-success">
+                                                            เชื่อมต่อแล้วกับ: <strong>{user.line_display_name || 'LINE User'}</strong>
+                                                        </div>
+                                                    ) : (
+                                                        <div className="small text-muted">ยังไม่ได้ผูกบัญชี LINE OA</div>
+                                                    )}
+                                                </div>
+                                            </div>
+                                            <div>
+                                                {user.line_user_id ? (
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline-danger"
+                                                        onClick={() => {
+                                                            Swal.fire({
+                                                                title: 'ยกเลิกการผูกบัญชี LINE OA?',
+                                                                text: `ต้องการยกเลิกการผูก LINE ของ ${user.name} ใช่หรือไม่?`,
+                                                                icon: 'warning',
+                                                                showCancelButton: true,
+                                                                confirmButtonColor: '#d33',
+                                                                confirmButtonText: 'ยืนยันยกเลิกการผูก',
+                                                                cancelButtonText: 'ปิด',
+                                                            }).then((res) => {
+                                                                if (res.isConfirmed) {
+                                                                    router.post(`/users/line/unlink/${user.id}`, {}, { preserveScroll: true });
+                                                                }
+                                                            });
+                                                        }}
+                                                    >
+                                                        ยกเลิกผูก LINE
+                                                    </Button>
+                                                ) : isSelf ? (
+                                                    <Link href="/users/profile#line-oa" className="btn btn-sm btn-success">
+                                                        สแกน QR ผูกบัญชี LINE OA
+                                                    </Link>
+                                                ) : (
+                                                    <Badge bg="secondary">ให้ผู้ใช้สแกน QR ผูกในหน้าข้อมูลส่วนตัว</Badge>
+                                                )}
+                                            </div>
+                                        </div>
                                     </Col>
 
                                     <Col md={12}>

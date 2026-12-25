@@ -31,6 +31,13 @@ Route::get('/v', function () {
     return '1.0.5';
 });
 
+// LINE Login OAuth 2.0 & หน้าลงทะเบียนผูกบัญชีสมาชิกผ่าน QR Code (ทำงานโดยไม่ต้องเปิดรับ Webhook)
+Route::get('/auth/line/redirect', [\App\Http\Controllers\Auth\LineLoginController::class, 'redirect'])->name('line.oauth.redirect');
+Route::get('/auth/line/pair/{code}', [\App\Http\Controllers\Auth\LineLoginController::class, 'pairByQr'])->name('line.oauth.pair');
+Route::get('/auth/line/callback', [\App\Http\Controllers\Auth\LineLoginController::class, 'callback'])->name('line.oauth.callback');
+Route::get('/line-oa/register', [\App\Http\Controllers\LineOaRegistrationController::class, 'showForm'])->name('line-oa.register');
+Route::post('/line-oa/register', [\App\Http\Controllers\LineOaRegistrationController::class, 'submit'])->name('line-oa.register.submit');
+
 Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
 Route::get('/hosinfo', [HosinfoController::class, 'index'])->name('hosinfo');
 Route::get('/hosinfo/appointments', [HosinfoController::class, 'appointments'])->name('hosinfo.appointments');
@@ -75,6 +82,10 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('/users/profile', [\App\Http\Controllers\UserController::class, 'profile'])->name('users.profile');
     Route::post('/users/profile/avatar', [\App\Http\Controllers\UserController::class, 'updateAvatar'])->name('users.avatar');
+    Route::post('/users/line/generate-qr', [\App\Http\Controllers\UserController::class, 'generateLineLinkQr'])->name('users.line.generate-qr');
+    Route::get('/users/line/check-status', [\App\Http\Controllers\UserController::class, 'checkLineLinkStatus'])->name('users.line.check-status');
+    Route::post('/users/line/unlink/{id?}', [\App\Http\Controllers\UserController::class, 'unlinkLineAccount'])->name('users.line.unlink');
+    Route::get('/users/line-oa-settings', [\App\Http\Controllers\UserController::class, 'lineOaSettings'])->name('users.line.settings');
     Route::resource('users', \App\Http\Controllers\UserController::class);
 
     Route::middleware(['admin'])->group(function () {
@@ -108,6 +119,33 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('/discharge-followups/discharged-patients', [\App\Http\Controllers\DischargeFollowupController::class, 'dischargedPatients'])->name('discharge-followups.discharged-patients');
     Route::post('/discharge-followups/lookup-patient', [\App\Http\Controllers\DischargeFollowupController::class, 'lookupPatient'])->name('discharge-followups.lookup-patient');
     Route::resource('discharge-followups', \App\Http\Controllers\DischargeFollowupController::class);
+
+    // ระบบรับงานและจัดการคิวงานโสตศิลป์ (AV & Media Service System + LINE OA)
+    Route::prefix('media-jobs')->name('media-jobs.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\MediaJobController::class, 'index'])->name('index');
+        Route::get('/create', [\App\Http\Controllers\MediaJobController::class, 'create'])->name('create');
+        Route::post('/', [\App\Http\Controllers\MediaJobController::class, 'store'])->name('store');
+        Route::get('/queue', [\App\Http\Controllers\MediaJobController::class, 'queue'])->name('queue');
+        Route::post('/queue/reorder', [\App\Http\Controllers\MediaJobController::class, 'reorderQueue'])->name('queue.reorder');
+        Route::get('/dashboard', [\App\Http\Controllers\MediaJobController::class, 'dashboard'])->name('dashboard');
+
+        // LINE OA Account Linking & Admin Settings
+        Route::post('/line/generate-code', [\App\Http\Controllers\MediaJobController::class, 'generateLineLinkCode'])->name('line.generate-code');
+        Route::get('/line/check-status', [\App\Http\Controllers\MediaJobController::class, 'checkLineLinkStatus'])->name('line.check-status');
+        Route::post('/line/unlink', [\App\Http\Controllers\MediaJobController::class, 'unlinkLineAccount'])->name('line.unlink');
+        Route::get('/line-settings', [\App\Http\Controllers\MediaJobController::class, 'lineSettings'])->name('line.settings');
+        Route::post('/line-settings', [\App\Http\Controllers\MediaJobController::class, 'saveLineSettings'])->name('line.settings.save');
+        Route::post('/line-settings/test', [\App\Http\Controllers\MediaJobController::class, 'testLinePush'])->name('line.settings.test');
+
+        // Single Job Actions
+        Route::get('/{id}', [\App\Http\Controllers\MediaJobController::class, 'show'])->whereNumber('id')->name('show');
+        Route::post('/{id}/accept-queue', [\App\Http\Controllers\MediaJobController::class, 'acceptIntoQueue'])->whereNumber('id')->name('accept-queue');
+        Route::post('/{id}/status', [\App\Http\Controllers\MediaJobController::class, 'updateStatus'])->whereNumber('id')->name('status');
+        Route::post('/{id}/deliver', [\App\Http\Controllers\MediaJobController::class, 'deliverJob'])->whereNumber('id')->name('deliver');
+        Route::post('/{id}/revision', [\App\Http\Controllers\MediaJobController::class, 'requestRevision'])->whereNumber('id')->name('revision');
+        Route::post('/{id}/complete', [\App\Http\Controllers\MediaJobController::class, 'completeAndEvaluate'])->whereNumber('id')->name('complete');
+        Route::post('/{id}/nudge', [\App\Http\Controllers\MediaJobController::class, 'nudgeRequester'])->whereNumber('id')->name('nudge');
+    });
 
 });
 

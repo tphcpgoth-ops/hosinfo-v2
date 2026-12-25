@@ -16,6 +16,8 @@ interface LineSettingsProps {
         line_login_callback_url: string;
         line_oa_channel_access_token: string;
         line_oa_notify_linked_staff: boolean;
+        line_oa_include_admins?: boolean;
+        line_oa_staff_user_ids?: number[];
         line_oa_staff_group_id: string;
         line_oa_add_friend_url: string;
         line_oa_bot_basic_id: string;
@@ -25,6 +27,14 @@ interface LineSettingsProps {
     callbackUrl: string;
     posterRegisterUrl: string;
     departments: Array<{ id: number; dp_name: string }>;
+    linkedUsers?: Array<{
+        id: number;
+        name: string;
+        role: string;
+        department_id: number | null;
+        line_display_name: string | null;
+        department?: { id: number; dp_name: string };
+    }>;
     recentLogs: MediaLineLogItem[];
     linkedUsersCount: number;
     lineStatus: LineStatusInfo;
@@ -35,6 +45,7 @@ const MediaLineSettingsPage: React.FC<LineSettingsProps> = ({
     callbackUrl,
     posterRegisterUrl,
     departments = [],
+    linkedUsers = [],
     recentLogs = [],
     linkedUsersCount = 0,
 }) => {
@@ -45,6 +56,8 @@ const MediaLineSettingsPage: React.FC<LineSettingsProps> = ({
         line_login_callback_url: settings.line_login_callback_url || '',
         line_oa_channel_access_token: settings.line_oa_channel_access_token || '',
         line_oa_notify_linked_staff: settings.line_oa_notify_linked_staff ?? true,
+        line_oa_include_admins: settings.line_oa_include_admins ?? true,
+        line_oa_staff_user_ids: settings.line_oa_staff_user_ids || [],
         line_oa_staff_group_id: settings.line_oa_staff_group_id || '',
         line_oa_add_friend_url: settings.line_oa_add_friend_url || '',
         line_oa_bot_basic_id: settings.line_oa_bot_basic_id || '',
@@ -55,6 +68,15 @@ const MediaLineSettingsPage: React.FC<LineSettingsProps> = ({
     const deptOptions = useMemo(
         () => departments.map((d) => ({ value: d.id, label: d.dp_name })),
         [departments]
+    );
+
+    const linkedUserOptions = useMemo(
+        () =>
+            linkedUsers.map((u) => ({
+                value: u.id,
+                label: `${u.name} (${u.department?.dp_name || u.role}) — LINE: ${u.line_display_name || 'เชื่อมแล้ว'}`,
+            })),
+        [linkedUsers]
     );
 
     const handleSave = (e: React.FormEvent) => {
@@ -248,6 +270,37 @@ const MediaLineSettingsPage: React.FC<LineSettingsProps> = ({
                                             }
                                             checked={data.line_oa_notify_linked_staff}
                                             onChange={(e) => setData('line_oa_notify_linked_staff', e.target.checked)}
+                                        />
+                                        <Form.Check
+                                            type="checkbox"
+                                            id="notify-include-admins-check"
+                                            className="mt-1"
+                                            label={
+                                                <span className="small fw-semibold text-dark">
+                                                    รวมส่งแจ้งเตือนใบงานใหม่ให้ <strong>ผู้ดูแลระบบ (Admin)</strong> ที่ผูกบัญชี LINE OA ด้วย
+                                                </span>
+                                            }
+                                            checked={data.line_oa_include_admins}
+                                            onChange={(e) => setData('line_oa_include_admins', e.target.checked)}
+                                        />
+                                    </Col>
+
+                                    <Col xs={12}>
+                                        <Form.Label className="fw-semibold small mb-1">
+                                            เลือกรายชื่อเจ้าหน้าที่ผู้รับแจ้งเตือนใบงานโสตศิลป์เพิ่มเติมรายบุคคล (นอกเหนือจากแผนกโสตศิลป์)
+                                        </Form.Label>
+                                        <ReactSelect
+                                            isMulti
+                                            classNamePrefix="react-select"
+                                            placeholder="ค้นหาชื่อสมาชิกที่ผูก LINE OA แล้ว..."
+                                            options={linkedUserOptions}
+                                            value={linkedUserOptions.filter((o) => data.line_oa_staff_user_ids.includes(o.value))}
+                                            onChange={(sel) =>
+                                                setData(
+                                                    'line_oa_staff_user_ids',
+                                                    sel ? sel.map((s) => s.value) : []
+                                                )
+                                            }
                                         />
                                     </Col>
 

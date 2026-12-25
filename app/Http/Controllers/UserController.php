@@ -277,6 +277,12 @@ class UserController extends Controller
             ->get();
 
         $linkedUsersCount = User::whereNotNull('line_user_id')->where('line_user_id', '!=', '')->count();
+        $linkedUsers = User::with('department:id,dp_name')
+            ->where('is_active', 1)
+            ->whereNotNull('line_user_id')
+            ->where('line_user_id', '!=', '')
+            ->orderBy('name')
+            ->get(['id', 'name', 'role', 'department_id', 'line_display_name']);
         $user = $request->user();
 
         $defaultCallbackUrl = rtrim($request->getSchemeAndHttpHost(), '/') . '/auth/line/callback';
@@ -290,6 +296,8 @@ class UserController extends Controller
                 'line_login_callback_url' => MediaSetting::getValue('line_login_callback_url', ''),
                 'line_oa_channel_access_token' => MediaSetting::getValue('line_oa_channel_access_token', ''),
                 'line_oa_notify_linked_staff' => MediaSetting::getValue('line_oa_notify_linked_staff', '1') === '1',
+                'line_oa_include_admins' => MediaSetting::getValue('line_oa_include_admins', '1') === '1',
+                'line_oa_staff_user_ids' => MediaSetting::getStaffNotifyUserIds(),
                 'line_oa_staff_group_id' => MediaSetting::getValue('line_oa_staff_group_id', ''),
                 'line_oa_add_friend_url' => MediaSetting::getValue('line_oa_add_friend_url', ''),
                 'line_oa_bot_basic_id' => MediaSetting::getValue('line_oa_bot_basic_id', ''),
@@ -299,6 +307,7 @@ class UserController extends Controller
             'callbackUrl' => $defaultCallbackUrl,
             'posterRegisterUrl' => rtrim($request->getSchemeAndHttpHost(), '/') . '/auth/line/redirect?intent=register',
             'departments' => $departments,
+            'linkedUsers' => $linkedUsers,
             'recentLogs' => $recentLogs,
             'linkedUsersCount' => $linkedUsersCount,
             'lineStatus' => [

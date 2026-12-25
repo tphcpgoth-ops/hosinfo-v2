@@ -43,6 +43,11 @@ class LineOaMessagingService
         return MediaSetting::getValue('line_oa_notify_linked_staff', '1') === '1';
     }
 
+    public function shouldIncludeAdminsInStaffNotify(): bool
+    {
+        return MediaSetting::getValue('line_oa_include_admins', '1') === '1';
+    }
+
     public function getStaffGroupId(): string
     {
         return trim((string) MediaSetting::getValue('line_oa_staff_group_id', env('LINE_OA_STAFF_GROUP_ID', '')));
@@ -211,16 +216,41 @@ class LineOaMessagingService
     }
 
     /**
-     * ส่งแจ้งเตือนตรงไปยังเจ้าหน้าที่โสตศิลป์ทุกคนที่ผูกบัญชี LINE ไว้ (ทำงานได้ทันทีโดยไม่ต้องใช้ Group ID หรือ Webhook)
+     * ส่งแจ้งเตือนตรงไปยังเจ้าหน้าที่โสตศิลป์ (และรายชื่อ/แอดมินที่เลือกไว้) ทุกคนที่ผูกบัญชี LINE ไว้
      */
     public function pushToLinkedMediaStaff(array $messages, ?int $jobId, string $eventType, string $summary): int
     {
         $deptIds = MediaSetting::getStaffDepartmentIds();
+        $extraUserIds = MediaSetting::getStaffNotifyUserIds();
+        $includeAdmins = $this->shouldIncludeAdminsInStaffNotify();
+
         $staffUsers = User::where('is_active', 1)
             ->whereNotNull('line_user_id')
             ->where('line_user_id', '!=', '')
-            ->whereIn('department_id', $deptIds)
+            ->where(function ($q) use ($deptIds, $extraUserIds, $includeAdmins) {
+                $q->whereIn('department_id', $deptIds);
+                if (!empty($extraUserIds)) {
+                    $q->orWhereIn('id', $extraUserIds);
+                }
+                if ($includeAdmins) {
+                    $q->orWhere('role', 'admin');
+                }
+            })
             ->get(['id', 'name', 'line_user_id']);
+
+        if ($staffUsers->isEmpty()) {
+            $this->recordLog(
+                $jobId,
+                null,
+                'user',
+                null,
+                $eventType,
+                $summary,
+                'skipped',
+                'ยังไม่มีเจ้าหน้าที่โสตศิลป์หรือแอดมินที่ผูกบัญชี LINE OA'
+            );
+            return 0;
+        }
 
         $sentCount = 0;
         foreach ($staffUsers as $staff) {
@@ -302,8 +332,7 @@ class LineOaMessagingService
                 ->count();
         }
 
-        $baseUrl = rtrim(config('app.url', 'http://localhost:8001'), '/');
-        $jobUrl = "{$baseUrl}/media-jobs/{$job->id}";
+        $jobUrl = url("/media-jobs/{$job->id}");
         $staffGroupId = $this->getStaffGroupId();
 
         switch ($eventType) {
@@ -586,6 +615,10 @@ class LineOaMessagingService
             ];
         }
 
+        $safeTitle = mb_substr(trim((string) $job->title) ?: '-', 0, 200);
+        $safeNote = mb_substr(trim($noteText) ?: '-', 0, 300);
+        $safeHeader = trim($headerTitle) ?: 'แจ้งเตือนงานโสตศิลป์';
+
         $bubble = [
             'type' => 'bubble',
             'size' => 'mega',
@@ -597,7 +630,7 @@ class LineOaMessagingService
                 'contents' => [
                     [
                         'type' => 'text',
-                        'text' => $headerTitle,
+                        'text' => $safeHeader,
                         'color' => '#FFFFFF',
                         'weight' => 'bold',
                         'size' => 'md',
@@ -613,7 +646,7 @@ class LineOaMessagingService
                 'contents' => [
                     [
                         'type' => 'text',
-                        'text' => $job->title,
+                        'text' => $safeTitle,
                         'weight' => 'bold',
                         'size' => 'md',
                         'color' => '#111827',
@@ -636,14 +669,14 @@ class LineOaMessagingService
                         'contents' => [
                             [
                                 'type' => 'text',
-                                'text' => $noteLabel,
+                                'text' => trim($noteLabel) ?: 'รายละเอียด',
                                 'size' => 'xs',
                                 'color' => '#6B7280',
                                 'weight' => 'bold',
                             ],
                             [
                                 'type' => 'text',
-                                'text' => mb_substr($noteText, 0, 300),
+                                'text' => $safeNote,
                                 'size' => 'sm',
                                 'color' => '#1F2937',
                                 'wrap' => true,
@@ -665,7 +698,7 @@ class LineOaMessagingService
 
         return [
             'type' => 'flex',
-            'altText' => "{$headerTitle} [{$job->job_number}] {$job->title}",
+            'altText' => mb_substr("{$safeHeader} [{$job->job_number}] {$safeTitle}", 0, 390),
             'contents' => $bubble,
         ];
     }

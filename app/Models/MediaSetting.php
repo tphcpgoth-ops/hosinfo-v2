@@ -46,4 +46,14 @@ class MediaSetting extends Model
         }
         return array_values(array_unique(array_map('intval', $decoded)));
     }
+
+    public static function getStaffNotifyUserIds(): array
+    {
+        $raw = static::getValue('line_oa_staff_user_ids', '[]');
+        $decoded = json_decode((string) $raw, true);
+        if (!is_array($decoded)) {
+            return [];
+        }
+        return array_values(array_unique(array_map('intval', $decoded)));
+    }
 }

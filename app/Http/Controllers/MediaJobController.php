@@ -985,6 +985,13 @@ class MediaJobController extends Controller
 
         $linkedUsersCount = User::whereNotNull('line_user_id')->where('line_user_id', '!=', '')->count();
 
+        $linkedUsers = User::with('department:id,dp_name')
+            ->where('is_active', 1)
+            ->whereNotNull('line_user_id')
+            ->where('line_user_id', '!=', '')
+            ->orderBy('name')
+            ->get(['id', 'name', 'role', 'department_id', 'line_display_name']);
+
         $defaultCallbackUrl = rtrim($request->getSchemeAndHttpHost(), '/') . '/auth/line/callback';
 
         return Inertia::render('media-jobs/line-settings', [
@@ -995,6 +1002,8 @@ class MediaJobController extends Controller
                 'line_login_callback_url' => MediaSetting::getValue('line_login_callback_url', ''),
                 'line_oa_channel_access_token' => MediaSetting::getValue('line_oa_channel_access_token', ''),
                 'line_oa_notify_linked_staff' => MediaSetting::getValue('line_oa_notify_linked_staff', '1') === '1',
+                'line_oa_include_admins' => MediaSetting::getValue('line_oa_include_admins', '1') === '1',
+                'line_oa_staff_user_ids' => MediaSetting::getStaffNotifyUserIds(),
                 'line_oa_staff_group_id' => MediaSetting::getValue('line_oa_staff_group_id', ''),
                 'line_oa_add_friend_url' => MediaSetting::getValue('line_oa_add_friend_url', ''),
                 'line_oa_bot_basic_id' => MediaSetting::getValue('line_oa_bot_basic_id', ''),
@@ -1004,6 +1013,7 @@ class MediaJobController extends Controller
             'callbackUrl' => $defaultCallbackUrl,
             'posterRegisterUrl' => rtrim($request->getSchemeAndHttpHost(), '/') . '/auth/line/redirect?intent=register',
             'departments' => $departments,
+            'linkedUsers' => $linkedUsers,
             'recentLogs' => $recentLogs,
             'linkedUsersCount' => $linkedUsersCount,
             'lineStatus' => $this->getUserLineStatus($request->user()),
@@ -1026,6 +1036,9 @@ class MediaJobController extends Controller
             'line_login_callback_url' => 'nullable|url|max:500',
             'line_oa_channel_access_token' => 'nullable|string|max:1000',
             'line_oa_notify_linked_staff' => 'nullable|boolean',
+            'line_oa_include_admins' => 'nullable|boolean',
+            'line_oa_staff_user_ids' => 'nullable|array',
+            'line_oa_staff_user_ids.*' => 'integer|exists:users,id',
             'line_oa_staff_group_id' => 'nullable|string|max:150',
             'line_oa_add_friend_url' => 'nullable|string|max:500',
             'line_oa_bot_basic_id' => 'nullable|string|max:100',
@@ -1041,6 +1054,8 @@ class MediaJobController extends Controller
             'line_login_callback_url' => trim((string) ($validated['line_login_callback_url'] ?? '')),
             'line_oa_channel_access_token' => trim((string) ($validated['line_oa_channel_access_token'] ?? '')),
             'line_oa_notify_linked_staff' => ($validated['line_oa_notify_linked_staff'] ?? true) ? '1' : '0',
+            'line_oa_include_admins' => ($validated['line_oa_include_admins'] ?? true) ? '1' : '0',
+            'line_oa_staff_user_ids' => array_values(array_map('intval', $validated['line_oa_staff_user_ids'] ?? [])),
             'line_oa_staff_group_id' => trim((string) ($validated['line_oa_staff_group_id'] ?? '')),
             'line_oa_add_friend_url' => trim((string) ($validated['line_oa_add_friend_url'] ?? '')),
             'line_oa_bot_basic_id' => trim((string) ($validated['line_oa_bot_basic_id'] ?? '')),
@@ -1182,12 +1197,13 @@ class MediaJobController extends Controller
     private function dispatchLineEvent(int $jobId, string $eventType, ?string $note = null): void
     {
         try {
-            SendMediaJobLineNotificationJob::dispatch($jobId, $eventType, $note);
-        } catch (\Exception $e) {
-            // Fallback synchronous call if queue connection fails
+            // ใช้ dispatchAfterResponse เพื่อให้ทำงานหลังส่ง HTTP Response ทันทีในโปรเซส PHP-FPM เดียวกัน
+            // โดยไม่ต้องพึ่งการรัน php artisan queue:work (Supervisor) บนเซิร์ฟเวอร์ Production
+            SendMediaJobLineNotificationJob::dispatchAfterResponse($jobId, $eventType, $note);
+        } catch (\Throwable $e) {
             try {
                 app(LineOaMessagingService::class)->notifyJobEvent($jobId, $eventType, $note);
-            } catch (\Exception $inner) {
+            } catch (\Throwable $inner) {
                 // ignore so primary user flow never crashes
             }
         }

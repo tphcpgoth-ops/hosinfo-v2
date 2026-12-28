@@ -18,19 +18,22 @@ class LineLoginController extends Controller
 {
     /**
      * เริ่มต้นกระบวนการยืนยันตัวตนและผูกบัญชีผ่าน LINE Login v2.1 (ไม่ต้องใช้ Webhook)
-     * รองรับทั้งโหมดผูกกับบัญชีที่ล็อกอินอยู่ (intent=link) และโหมดลงทะเบียนสมาชิกผ่านป้าย QR (intent=register)
+     * รองรับโหมดเข้าสู่ระบบ (intent=login), โหมดผูกกับบัญชีที่ล็อกอินอยู่ (intent=link) และโหมดลงทะเบียนสมาชิกผ่านป้าย QR (intent=register)
      */
     public function redirect(Request $request, LineOaMessagingService $lineService)
     {
-        $intent = (string) $request->query('intent', Auth::check() ? 'link' : 'register');
-        if (!in_array($intent, ['link', 'register'], true)) {
-            $intent = Auth::check() ? 'link' : 'register';
+        $intent = (string) $request->query('intent', Auth::check() ? 'link' : 'login');
+        if (!in_array($intent, ['login', 'link', 'register'], true)) {
+            $intent = Auth::check() ? 'link' : 'login';
         }
 
         if (!$lineService->isLoginConfigured()) {
             $msg = 'ผู้ดูแลระบบยังไม่ได้ตั้งค่า LINE Login Channel ID และ Channel Secret ในเมนูตั้งค่า LINE OA สมาชิก';
             if ($intent === 'link' && Auth::check()) {
                 return redirect()->to('/users/profile#line-oa')->with('error', $msg);
+            }
+            if ($intent === 'login') {
+                return redirect()->route('login')->with('error', $msg);
             }
             return redirect()->route('line-oa.register')->with('error', $msg);
         }
@@ -46,9 +49,11 @@ class LineLoginController extends Controller
             'intent' => $intent,
             'user_id' => Auth::id(),
             'callback_url' => $callbackUrl,
+            'intended_url' => $request->session()->get('url.intended'),
         ], now()->addMinutes(15));
 
-        $authUrl = $lineService->buildLineLoginAuthorizeUrl($callbackUrl, $state, 'aggressive');
+        $botPrompt = $intent === 'login' ? 'normal' : 'aggressive';
+        $authUrl = $lineService->buildLineLoginAuthorizeUrl($callbackUrl, $state, $botPrompt);
 
         return redirect()->away($authUrl);
     }
@@ -95,22 +100,28 @@ class LineLoginController extends Controller
      */
     public function callback(Request $request, LineOaMessagingService $lineService)
     {
-        if ($request->filled('error')) {
-            $errMsg = 'ยกเลิกการอนุญาตเชื่อมต่อบัญชี LINE (' . $request->query('error_description', $request->query('error')) . ')';
-            return Auth::check()
-                ? redirect()->to('/users/profile#line-oa')->with('error', $errMsg)
-                : redirect()->route('line-oa.register')->with('error', $errMsg);
-        }
-
         $code = trim((string) $request->query('code', ''));
         $state = trim((string) $request->query('state', ''));
         $stateData = $state !== '' ? Cache::pull("line_oauth_state:{$state}") : null;
+        $intent = $stateData['intent'] ?? null;
+
+        $errorFallbackRoute = function (string $msg) use ($intent) {
+            if (Auth::check()) {
+                return redirect()->to('/users/profile#line-oa')->with('error', $msg);
+            }
+            if ($intent === 'register') {
+                return redirect()->route('line-oa.register')->with('error', $msg);
+            }
+            return redirect()->route('login')->with('error', $msg);
+        };
+
+        if ($request->filled('error')) {
+            $errMsg = 'ยกเลิกการยืนยันตัวตนด้วยบัญชี LINE';
+            return $errorFallbackRoute($errMsg);
+        }
 
         if (!$stateData || $code === '') {
-            $expiredMsg = 'เซสชันการยืนยันตัวตน LINE หมดอายุหรือไม่ถูกต้อง กรุณากดเชื่อมบัญชีใหม่อีกครั้ง';
-            return Auth::check()
-                ? redirect()->to('/users/profile#line-oa')->with('error', $expiredMsg)
-                : redirect()->route('line-oa.register')->with('error', $expiredMsg);
+            return $errorFallbackRoute('เซสชันการยืนยันตัวตน LINE หมดอายุหรือไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง');
         }
 
         try {
@@ -118,17 +129,53 @@ class LineLoginController extends Controller
             $profile = $lineService->exchangeCodeForProfile($code, $callbackUrl);
         } catch (\Exception $e) {
             Log::error('LINE Login OAuth callback failed: ' . $e->getMessage());
-            $failMsg = 'ไม่สามารถเชื่อมต่อข้อมูลจาก LINE Login ได้: ' . $e->getMessage();
-            return Auth::check()
-                ? redirect()->to('/users/profile#line-oa')->with('error', $failMsg)
-                : redirect()->route('line-oa.register')->with('error', $failMsg);
+            return $errorFallbackRoute('ไม่สามารถเชื่อมต่อข้อมูลจาก LINE Login ได้: ' . $e->getMessage());
         }
 
         $lineUserId = $profile['line_user_id'];
         $displayName = $profile['display_name'];
         $pictureUrl = $profile['picture_url'];
         $friendFlag = $profile['friend_flag'];
-        $intent = $stateData['intent'] ?? 'register';
+
+        // 0) โหมดเข้าสู่ระบบจากหน้า /login (แบบเข้มงวด: อนุญาตเฉพาะสมาชิกที่ผูกบัญชี LINE OA ไว้แล้วเท่านั้น)
+        if ($intent === 'login') {
+            $linkedUser = User::where('line_user_id', $lineUserId)->first();
+
+            if (!$linkedUser) {
+                return redirect()
+                    ->route('login')
+                    ->with('error', 'บัญชี LINE นี้ยังไม่ได้ผูกกับสมาชิก กรุณาเข้าสู่ระบบด้วย ProviderID หรืออีเมลเพื่อผูกบัญชี LINE ในหน้าข้อมูลส่วนตัวก่อน');
+            }
+
+            if (!$linkedUser->is_active) {
+                return redirect()
+                    ->route('login')
+                    ->with('error', 'บัญชีผู้ใช้งานของคุณถูกระงับการใช้งาน กรุณาติดต่อผู้ดูแลระบบ');
+            }
+
+            // ซิงค์ชื่อและรูปโปรไฟล์ LINE ล่าสุดของสมาชิก
+            $linkedUser->update([
+                'line_display_name' => $displayName ?: $linkedUser->line_display_name,
+                'line_picture_url' => $pictureUrl ?: $linkedUser->line_picture_url,
+            ]);
+
+            if (!empty($stateData['intended_url']) && !$request->session()->has('url.intended')) {
+                $intended = (string) $stateData['intended_url'];
+                $currentOrigin = rtrim($request->getSchemeAndHttpHost(), '/');
+                if (str_starts_with($intended, '/') || str_starts_with($intended, $currentOrigin)) {
+                    $request->session()->put('url.intended', $intended);
+                }
+            }
+
+            Auth::login($linkedUser, true);
+            $request->session()->regenerate();
+
+            if (!$linkedUser->department_id) {
+                return redirect()->route('complete.registration');
+            }
+
+            return redirect()->intended(route('dashboard', absolute: false));
+        }
 
         // 1) โหมดผูกบัญชีจากเบราว์เซอร์เดียวกับที่ล็อกอินอยู่ (/users/profile)
         if ($intent === 'link') {

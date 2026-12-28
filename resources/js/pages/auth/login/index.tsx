@@ -9,7 +9,7 @@ import BaseLayout from '@/layouts/BaseLayout';
 
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import { FormEventHandler, useState, useEffect } from 'react';
-import { Button, Card, Col, FormCheck, FormControl, FormGroup, FormLabel, Row } from 'react-bootstrap';
+import { Alert, Button, Card, Col, FormCheck, FormControl, FormGroup, FormLabel, Row } from 'react-bootstrap';
 
 import { currentYear, developedBy } from '@/context/constants';
 
@@ -22,6 +22,7 @@ type LoginForm = {
 interface LoginProps {
     status?: string;
     canResetPassword: boolean;
+    lineLoginConfigured?: boolean;
 }
 
 const bgImages = [bg1, bg2, bg3];
@@ -85,8 +86,12 @@ const IconLink = ({
     );
 };
 
-const LoginPage = ({ canResetPassword }: LoginProps) => {
-    const { name } = usePage().props as { name?: string };
+const LoginPage = ({ status }: LoginProps) => {
+    const { name, flash, errors: pageErrors } = usePage().props as {
+        name?: string;
+        flash?: { success?: string; error?: string };
+        errors?: Record<string, string>;
+    };
     const envAppName = import.meta.env.VITE_APP_NAME;
     const appName = (envAppName && envAppName !== 'undefined' && envAppName !== '${APP_NAME}') 
         ? envAppName 
@@ -160,12 +165,34 @@ const LoginPage = ({ canResetPassword }: LoginProps) => {
                                     </Link>
                                 </div>
                                 <h3 className="fw-semibold mb-2 text-center">เข้าสู่ระบบ</h3>
+
+                                {(flash?.error || pageErrors?.error) && (
+                                    <Alert variant="danger" className="py-2 px-3 small d-flex align-items-start gap-2 mb-2 text-start">
+                                        <IconifyIcon icon="tabler:alert-circle" className="fs-18 flex-shrink-0 mt-1" />
+                                        <div>{flash?.error || pageErrors?.error}</div>
+                                    </Alert>
+                                )}
+
+                                {(status || flash?.success) && (
+                                    <Alert variant="success" className="py-2 px-3 small mb-2 text-start">
+                                        {status || flash?.success}
+                                    </Alert>
+                                )}
                                 
-                                <div className="d-grid mb-0">
+                                <div className="d-grid gap-2 mb-1">
                                     <Button as="a" href={route('moph.redirect')} variant="outline-success" className="d-flex justify-content-center align-items-center gap-2 mt-2">
                                         <img src={providerIdIcon} width="70" height="30" alt="ProviderID" style={{ borderRadius: '4px' }} />
-                                        เข้าสู่ระบบด้วย ProviderID
+                                        <span>เข้าสู่ระบบด้วย ProviderID</span>
                                     </Button>
+
+                                    <a
+                                        href="/auth/line/redirect?intent=login"
+                                        className="btn fw-semibold text-white d-flex justify-content-center align-items-center gap-2 py-2 shadow-xs"
+                                        style={{ backgroundColor: '#06C755', borderColor: '#06C755' }}
+                                    >
+                                        <IconifyIcon icon="tabler:brand-line" className="fs-22" />
+                                        <span>เข้าสู่ระบบด้วย LINE</span>
+                                    </a>
                                 </div>
 
                                 <div className="d-flex align-items-center my-2">

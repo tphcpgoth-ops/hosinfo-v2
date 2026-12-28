@@ -326,7 +326,11 @@ Route::get('/layouts/dark', [LayoutsController::class, 'dark']);
 // These routes are only for demo purpose, remove them in production. For authentication, use routes define in auth.php
 
 Route::get('/auth/login', function () {
-    return Inertia::render('auth/login/index');
+    return Inertia::render('auth/login/index', [
+        'canResetPassword' => Route::has('password.request'),
+        'status' => session('status'),
+        'lineLoginConfigured' => app(\App\Services\LineOaMessagingService::class)->isLoginConfigured(),
+    ]);
 });
 
 // Route::get('/auth/register', function () {

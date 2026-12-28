@@ -3,7 +3,7 @@ import PageTitle from '@/components/PageTitle';
 import IconifyIcon from '@/components/wrappers/IconifyIcon';
 import MainLayout from '@/layouts/MainLayout';
 import { Card, CardBody, CardTitle, Col, Row, Button, Badge, Spinner, Alert } from 'react-bootstrap';
-import { Link, router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import axios from 'axios';
 import Swal from 'sweetalert2';
 import avatar1 from '@/images/users/avatar-2.jpg';
@@ -49,7 +49,10 @@ const ProfilePage = ({ user, lineConfig }: Props) => {
     const [loginConfigured, setLoginConfigured] = useState<boolean>(Boolean(lineConfig?.login_configured));
     const [botBasicId, setBotBasicId] = useState<string>(lineConfig?.bot_basic_id || '');
 
-    const avatarUrl = user.avatar ? `/storage/${user.avatar}` : avatar1;
+    const { auth } = usePage().props as any;
+    const isLineLogin = auth?.loginProvider === 'line';
+    const webAvatarUrl = user.avatar ? `/storage/${user.avatar}` : avatar1;
+    const avatarUrl = isLineLogin && linePictureUrl ? linePictureUrl : webAvatarUrl;
 
     useEffect(() => {
         setIsLinked(Boolean(user.line_user_id));
@@ -180,6 +183,11 @@ const ProfilePage = ({ user, lineConfig }: Props) => {
                                 >
                                     <img
                                         src={avatarUrl}
+                                        onError={(e) => {
+                                            if (e.currentTarget.src !== webAvatarUrl) {
+                                                e.currentTarget.src = webAvatarUrl;
+                                            }
+                                        }}
                                         alt="avatar"
                                         className="border border-light border-3 rounded-circle"
                                         height={100}

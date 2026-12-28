@@ -56,6 +56,7 @@ class ThaiDAuthController extends Controller
         }
 
         Auth::login($user);
+        session(['login_provider' => 'thaid']);
 
         // Redirect to complete registration if department is not set
         if (!$user->department_id) {

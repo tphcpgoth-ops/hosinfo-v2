@@ -169,6 +169,7 @@ class LineLoginController extends Controller
 
             Auth::login($linkedUser, true);
             $request->session()->regenerate();
+            $request->session()->put('login_provider', 'line');
 
             if (!$linkedUser->department_id) {
                 return redirect()->route('complete.registration');

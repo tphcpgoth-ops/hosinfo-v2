@@ -127,6 +127,7 @@ class LineOaRegistrationController extends Controller
 
             Auth::login($user);
             $request->session()->regenerate();
+            $request->session()->put('login_provider', 'line');
             $targetUser = $user;
         } else {
             // โหมดลงทะเบียนผู้ใช้งานใหม่พร้อมผูก LINE OA ทันที
@@ -157,6 +158,7 @@ class LineOaRegistrationController extends Controller
 
             Auth::login($targetUser);
             $request->session()->regenerate();
+            $request->session()->put('login_provider', 'line');
         }
 
         // เคลียร์ line_user_id จากบัญชีอื่นถ้าเคยผูกซ้ำไว้

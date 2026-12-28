@@ -64,6 +64,7 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $request->user(),
                 'isMediaStaff' => $request->user() ? $request->user()->isMediaStaff() : false,
+                'loginProvider' => $request->user() ? $request->session()->get('login_provider', 'web') : null,
             ],
             'ziggy' => fn (): array => [
                 ...(new Ziggy)->toArray(),

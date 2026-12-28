@@ -15,7 +15,10 @@ const ProfileDropdown = () => {
 
     const userName = auth.user?.name ?? 'Guest';
     const userRole = auth.user?.role ?? 'ผู้เยี่ยมชม';
-    const userAvatar = (auth.user as any)?.avatar ? `/storage/${(auth.user as any).avatar}` : avatar1;
+    const isLineLogin = (auth as any)?.loginProvider === 'line';
+    const webAvatar = (auth.user as any)?.avatar ? `/storage/${(auth.user as any).avatar}` : avatar1;
+    const lineAvatar = (auth.user as any)?.line_picture_url || null;
+    const userAvatar = isLineLogin && lineAvatar ? lineAvatar : webAvatar;
 
     return (
         <div className="topbar-item nav-user">
@@ -29,7 +32,19 @@ const ProfileDropdown = () => {
                     aria-haspopup="false"
                     aria-expanded="false"
                 >
-                    <img src={userAvatar} width={32} height={32} className="rounded-circle me-lg-2 d-flex" style={{ objectFit: 'cover' }} alt="user-image" />
+                    <img
+                        src={userAvatar}
+                        onError={(e) => {
+                            if (e.currentTarget.src !== webAvatar) {
+                                e.currentTarget.src = webAvatar;
+                            }
+                        }}
+                        width={32}
+                        height={32}
+                        className="rounded-circle me-lg-2 d-flex"
+                        style={{ objectFit: 'cover' }}
+                        alt="user-image"
+                    />
                     <span className="d-lg-flex flex-column gap-1 d-none">
                         <h5 className="my-0">{userName}</h5>
                         <h6 className="my-0 fw-normal">{auth.user ? `บทบาท: ${userRole}` : userRole}</h6>

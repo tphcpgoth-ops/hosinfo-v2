@@ -95,6 +95,7 @@ class MophAuthController extends Controller
         }
 
         Auth::login($user);
+        $request->session()->put('login_provider', 'moph');
 
         // Redirect to complete registration if department is not set
         if (!$user->department_id) {

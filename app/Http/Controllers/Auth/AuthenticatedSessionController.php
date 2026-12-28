@@ -44,6 +44,7 @@ class AuthenticatedSessionController extends Controller
         }
 
         $request->session()->regenerate();
+        $request->session()->put('login_provider', 'web');
 
         return redirect()->intended(route('dashboard', absolute: false));
     }

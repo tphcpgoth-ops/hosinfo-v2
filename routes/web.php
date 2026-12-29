@@ -155,6 +155,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
         // Single Job Actions
         Route::get('/{id}', [\App\Http\Controllers\MediaJobController::class, 'show'])->whereNumber('id')->name('show');
+        Route::get('/{id}/print', [\App\Http\Controllers\MediaJobController::class, 'printSummary'])->whereNumber('id')->name('print');
         Route::post('/{id}/accept-queue', [\App\Http\Controllers\MediaJobController::class, 'acceptIntoQueue'])->whereNumber('id')->name('accept-queue');
         Route::post('/{id}/status', [\App\Http\Controllers\MediaJobController::class, 'updateStatus'])->whereNumber('id')->name('status');
         Route::post('/{id}/deliver', [\App\Http\Controllers\MediaJobController::class, 'deliverJob'])->whereNumber('id')->name('deliver');

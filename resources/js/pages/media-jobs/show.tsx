@@ -202,6 +202,13 @@ const MediaJobShowPage: React.FC<ShowProps> = ({
                 subTitle="รายละเอียดใบงาน การส่งมอบ และตรวจรับผลงานโสตศิลป์"
                 rightContent={
                     <div className="d-flex flex-wrap align-items-center gap-2">
+                        <Link
+                            href={`/media-jobs/${job.id}/print`}
+                            className="btn btn-primary btn-sm fw-semibold d-inline-flex align-items-center gap-1 shadow-xs"
+                        >
+                            <IconifyIcon icon="tabler:printer" className="fs-16" />
+                            พิมพ์เอกสารสรุปการรับงาน (A4)
+                        </Link>
                         {isStaff && (
                             <Link href="/media-jobs/queue" className="btn btn-outline-info btn-sm d-inline-flex align-items-center gap-1">
                                 <IconifyIcon icon="tabler:list-details" className="fs-16" />

@@ -314,7 +314,7 @@ class LineOaMessagingService
      */
     public function notifyJobEvent(int $jobId, string $eventType, ?string $extraNote = null): void
     {
-        $job = MediaJobRequest::with(['requester', 'department', 'category', 'assignee', 'evaluation'])->find($jobId);
+        $job = MediaJobRequest::with(['requester.department', 'department', 'category', 'assignee', 'evaluation'])->find($jobId);
         if (!$job) {
             return;
         }
@@ -337,14 +337,25 @@ class LineOaMessagingService
 
         switch ($eventType) {
             case 'job_created':
+                $staffNoteParts = [];
+                if (!empty($job->urgency_reason)) {
+                    $staffNoteParts[] = "เหตุผลความเร่งด่วน: {$job->urgency_reason}";
+                }
+                if (!empty($job->description)) {
+                    $staffNoteParts[] = trim((string) $job->description);
+                }
+                $staffNoteText = !empty($staffNoteParts)
+                    ? implode("\n", $staffNoteParts)
+                    : 'กรุณาตรวจสอบรายละเอียดและกดรับงานเข้าคิว';
+
                 $staffCard = $this->buildFlexBubble(
                     headerTitle: '🆕 มีใบสั่งงานโสตศิลป์ใหม่',
                     headerColor: $this->urgencyColor($job->requested_urgency),
                     job: $job,
                     queueRank: null,
-                    noteLabel: 'ความเร่งด่วนที่ขอ',
-                    noteText: $this->urgencyText($job->requested_urgency) . ($job->urgency_reason ? " ({$job->urgency_reason})" : ''),
-                    buttonLabel: 'เปิดดูรายละเอียด / รับงาน',
+                    noteLabel: 'รายละเอียดบรีฟงาน',
+                    noteText: $staffNoteText,
+                    buttonLabel: 'เปิดดูและรับงาน',
                     buttonUrl: $jobUrl
                 );
 
@@ -364,7 +375,7 @@ class LineOaMessagingService
                         job: $job,
                         queueRank: null,
                         noteLabel: 'สถานะปัจจุบัน',
-                        noteText: 'รอเจ้าหน้าที่โสตศิลป์ตรวจสอบบรีฟและจัดลำดับคิว',
+                        noteText: 'รอเจ้าหน้าที่โสตศิลป์ตรวจสอบรายละเอียดและจัดลำดับคิว',
                         buttonLabel: 'ติดตามสถานะใบงาน',
                         buttonUrl: $jobUrl
                     );
@@ -389,7 +400,7 @@ class LineOaMessagingService
                         queueRank: $queueRank,
                         noteLabel: 'หมายเหตุจากโสตศิลป์',
                         noteText: $extraNote ?: ($job->staff_note ?: 'รับงานเข้าสู่คิวการดำเนินงานเรียบร้อยแล้ว'),
-                        buttonLabel: 'ดูสถานะคิวงานของคุณ',
+                        buttonLabel: 'ดูสถานะคิวงาน',
                         buttonUrl: $jobUrl
                     );
                     $this->pushMessages(
@@ -408,9 +419,9 @@ class LineOaMessagingService
                         headerColor: '#4f46e5',
                         job: $job,
                         queueRank: $queueRank,
-                        noteLabel: 'ผู้รับผิดชอบ',
-                        noteText: $job->assignee->name,
-                        buttonLabel: 'เปิดใบงานที่ได้รับมอบหมาย',
+                        noteLabel: 'หมายเหตุการมอบหมาย',
+                        noteText: $extraNote ?: ($job->staff_note ?: 'คุณได้รับมอบหมายให้เป็นผู้รับผิดชอบใบงานนี้'),
+                        buttonLabel: 'เปิดดูใบงานของคุณ',
                         buttonUrl: $jobUrl
                     );
                     $this->pushMessages(
@@ -452,13 +463,13 @@ class LineOaMessagingService
             case 'job_delivered':
                 if ($job->requester) {
                     $card = $this->buildFlexBubble(
-                        headerTitle: '📦 ส่งมอบงานโสตศิลป์แล้ว!',
+                        headerTitle: '📦 ส่งมอบงานโสตศิลป์แล้ว',
                         headerColor: '#16a34a',
                         job: $job,
                         queueRank: null,
                         noteLabel: 'ข้อความส่งมอบงาน',
-                        noteText: $extraNote ?: ($job->staff_note ?: 'ดำเนินการเสร็จเรียบร้อย กรุณาตรวจสอบผลงานและกดยืนยันรับมอบงาน'),
-                        buttonLabel: 'เปิดดูผลงาน & กดรับมอบงาน',
+                        noteText: $extraNote ?: ($job->staff_note ?: 'ดำเนินการเสร็จเรียบร้อยแล้ว กรุณาตรวจสอบผลงานและกดยืนยันรับมอบงาน'),
+                        buttonLabel: 'ดูผลงาน / รับมอบงาน',
                         buttonUrl: $jobUrl
                     );
                     $this->pushMessages(
@@ -481,7 +492,7 @@ class LineOaMessagingService
                     queueRank: $queueRank,
                     noteLabel: 'รายละเอียดที่ขอแก้ไข',
                     noteText: $extraNote ?: 'ผู้ขอระบุรายละเอียดการแก้ไขเพิ่มเติมในใบงาน',
-                    buttonLabel: 'เปิดดูจุดที่ต้องแก้ไข',
+                    buttonLabel: 'เปิดดูจุดที่ขอแก้ไข',
                     buttonUrl: $jobUrl
                 );
                 if ($job->assignee && $job->assignee->line_user_id) {
@@ -496,12 +507,12 @@ class LineOaMessagingService
             case 'job_cancelled':
                 if ($job->requester) {
                     $card = $this->buildFlexBubble(
-                        headerTitle: '⚠️ ยกเลิก / แจ้งปรับข้อมูลใบงาน',
+                        headerTitle: '⚠️ ยกเลิกใบสั่งงานโสตศิลป์',
                         headerColor: '#dc2626',
                         job: $job,
                         queueRank: null,
                         noteLabel: 'เหตุผล / ข้อความแจ้ง',
-                        noteText: $extraNote ?: ($job->staff_note ?: 'ใบงานถูกยกเลิก'),
+                        noteText: $extraNote ?: ($job->staff_note ?: 'ใบงานนี้ถูกยกเลิก'),
                         buttonLabel: 'เปิดดูใบงาน',
                         buttonUrl: $jobUrl
                     );
@@ -520,13 +531,13 @@ class LineOaMessagingService
             case 'job_nudge_acceptance':
                 if ($job->requester) {
                     $card = $this->buildFlexBubble(
-                        headerTitle: '⏰ แจ้งเตือนรอตรวจรับผลงานโสตศิลป์',
+                        headerTitle: '⏰ แจ้งเตือนรอตรวจรับผลงาน',
                         headerColor: '#d97706',
                         job: $job,
                         queueRank: null,
                         noteLabel: 'ข้อความแจ้งเตือน',
-                        noteText: $extraNote ?: 'งานโสตศิลป์ได้ส่งมอบผลงานของท่านแล้ว รบกวนตรวจสอบ กดรับมอบงาน และประเมินความพึงพอใจด้วยครับ',
-                        buttonLabel: 'กดรับมอบงาน & ประเมินผล',
+                        noteText: $extraNote ?: 'งานโสตศิลป์ได้ส่งมอบผลงานของท่านแล้ว รบกวนตรวจสอบ กดรับมอบงาน และประเมินความพึงพอใจ',
+                        buttonLabel: 'ตรวจรับและประเมินผล',
                         buttonUrl: $jobUrl
                     );
                     $this->pushMessages(
@@ -548,7 +559,7 @@ class LineOaMessagingService
                     : 'ผู้ขอกดยืนยันรับมอบงานเรียบร้อยแล้ว';
 
                 $doneCard = $this->buildFlexBubble(
-                    headerTitle: '⭐ ผู้ขอรับมอบงานและประเมินแล้ว',
+                    headerTitle: '⭐ ผู้ขอรับมอบและประเมินแล้ว',
                     headerColor: '#15803d',
                     job: $job,
                     queueRank: null,
@@ -583,14 +594,16 @@ class LineOaMessagingService
     ): array {
         $dueThai = $this->formatThaiDate($job->due_date);
         $urgency = $this->urgencyText($job->effective_urgency);
-        $deptName = $job->department?->dp_name ?: ($job->requester?->name ?: '-');
+        $requesterName = trim((string) ($job->requester?->name ?? '')) ?: '-';
+        $deptName = trim((string) ($job->department?->dp_name ?? $job->requester?->department?->dp_name ?? ''));
+        $requesterDisplay = $deptName !== '' ? "{$requesterName} ({$deptName})" : $requesterName;
         $catName = $job->category?->name ?: '-';
         $assigneeName = $job->assignee?->name ?: 'รอมอบหมาย';
 
         $rows = [
             $this->flexKeyValueRow('เลขใบงาน', $job->job_number, true),
             $this->flexKeyValueRow('ประเภท', $catName),
-            $this->flexKeyValueRow('ผู้ขอ/หน่วยงาน', "{$job->requester?->name} ({$deptName})"),
+            $this->flexKeyValueRow('ผู้ขอ/หน่วยงาน', $requesterDisplay),
             $this->flexKeyValueRow('ความเร่งด่วน', $urgency),
             $this->flexKeyValueRow('วันใช้งาน', $dueThai),
             $this->flexKeyValueRow('ผู้รับผิดชอบ', $assigneeName),
@@ -657,7 +670,7 @@ class LineOaMessagingService
                         'type' => 'box',
                         'layout' => 'vertical',
                         'margin' => 'md',
-                        'spacing' => 'xs',
+                        'spacing' => 'sm',
                         'contents' => $rows,
                     ],
                     ['type' => 'separator', 'margin' => 'md'],
@@ -670,9 +683,10 @@ class LineOaMessagingService
                             [
                                 'type' => 'text',
                                 'text' => trim($noteLabel) ?: 'รายละเอียด',
-                                'size' => 'xs',
+                                'size' => 'sm',
                                 'color' => '#6B7280',
                                 'weight' => 'bold',
+                                'wrap' => true,
                             ],
                             [
                                 'type' => 'text',
@@ -705,17 +719,21 @@ class LineOaMessagingService
 
     private function flexKeyValueRow(string $label, string $value, bool $highlight = false): array
     {
+        // ใช้ layout horizontal + size sm แทน baseline + xs เพื่อไม่ให้วรรณยุกต์ไทยชั้นบน (เช่น ป้ายชื่อ, อื่น ๆ, คิวที่) ถูกตัดหายในแอป LINE
         return [
             'type' => 'box',
-            'layout' => 'baseline',
+            'layout' => 'horizontal',
+            'alignItems' => 'flex-start',
             'spacing' => 'sm',
+            'paddingTop' => '2px',
             'contents' => [
                 [
                     'type' => 'text',
                     'text' => $label,
                     'color' => '#6B7280',
-                    'size' => 'xs',
+                    'size' => 'sm',
                     'flex' => 4,
+                    'wrap' => true,
                 ],
                 [
                     'type' => 'text',
@@ -723,7 +741,7 @@ class LineOaMessagingService
                     'wrap' => true,
                     'color' => $highlight ? '#0284C7' : '#111827',
                     'weight' => $highlight ? 'bold' : 'regular',
-                    'size' => 'xs',
+                    'size' => 'sm',
                     'flex' => 7,
                 ],
             ],

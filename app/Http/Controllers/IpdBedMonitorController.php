@@ -670,8 +670,8 @@ class IpdBedMonitorController extends Controller
                     ],
                     [
                         'type' => 'text',
-                        'text' => "แพทย์: {$doctorName}",
-                        'size' => 'xs',
+                        'text' => "แพทย์เจ้าของไข้: {$doctorName}",
+                        'size' => 'sm',
                         'color' => '#4B5563',
                         'wrap' => true,
                     ],
@@ -687,9 +687,10 @@ class IpdBedMonitorController extends Controller
                             [
                                 'type' => 'text',
                                 'text' => 'รายการความผิดปกติที่ตรวจพบ:',
-                                'size' => 'xs',
+                                'size' => 'sm',
                                 'weight' => 'bold',
                                 'color' => '#991B1B',
+                                'wrap' => true,
                             ],
                             [
                                 'type' => 'text',
@@ -705,7 +706,7 @@ class IpdBedMonitorController extends Controller
                     [
                         'type' => 'text',
                         'text' => "V/S ล่าสุด: {$vitalsSummary}",
-                        'size' => 'xs',
+                        'size' => 'sm',
                         'color' => '#374151',
                         'margin' => 'md',
                         'wrap' => true,
@@ -713,8 +714,10 @@ class IpdBedMonitorController extends Controller
                     [
                         'type' => 'text',
                         'text' => 'เวลาแจ้งเตือน: ' . now()->format('d/m/') . (now()->year + 543) . ' ' . now()->format('H:i น.'),
-                        'size' => 'xxs',
+                        'size' => 'xs',
                         'color' => '#9CA3AF',
+                        'margin' => 'xs',
+                        'wrap' => true,
                     ],
                 ],
             ],
@@ -733,7 +736,7 @@ class IpdBedMonitorController extends Controller
                         'color' => '#DC2626',
                         'action' => [
                             'type' => 'uri',
-                            'label' => 'เปิดหน้าจอมอนิเตอร์เตียง',
+                            'label' => 'ดูหน้าจอมอนิเตอร์',
                             'uri' => $monitorUrl,
                         ],
                     ],
@@ -743,7 +746,7 @@ class IpdBedMonitorController extends Controller
 
         return [
             'type' => 'flex',
-            'altText' => "🚨 แจ้งเตือน {$wardName} เตียง {$bedno}: {$patientName}",
+            'altText' => mb_substr("🚨 แจ้งเตือน {$wardName} เตียง {$bedno}: {$patientName}", 0, 390),
             'contents' => $bubble,
         ];
     }

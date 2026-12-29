@@ -294,6 +294,33 @@ class MediaJobController extends Controller
     }
 
     /**
+     * หน้าพิมพ์เอกสารสรุปการรับงานโสตศิลป์ขนาด A4 (สำหรับแนบเป็นหลักฐานประกอบการจัดซื้อวัสดุในการจัดทำงาน)
+     */
+    public function printSummary(Request $request, $id)
+    {
+        $job = MediaJobRequest::with([
+            'requester.department',
+            'department',
+            'category',
+            'assignee',
+            'attachments',
+            'logs.actor:id,name',
+        ])->findOrFail($id);
+
+        // หาชื่อผู้รับงานจากผู้รับผิดชอบที่มอบหมาย หรือจากประวัติผู้กดรับงานเข้าคิว
+        $acceptedLog = $job->logs->firstWhere('action', 'accepted_into_queue');
+        $defaultReceiverName = $job->assignee?->name
+            ?: ($acceptedLog?->actor?->name ?: '');
+
+        return Inertia::render('media-jobs/print', [
+            'job' => $job,
+            'hospitalName' => config('hospital.name', 'โรงพยาบาลสมเด็จพระยุพราชตะพานหิน'),
+            'defaultReceiverName' => $defaultReceiverName,
+            'staffList' => $this->getMediaStaffUsers(),
+        ]);
+    }
+
+    /**
      * เจ้าหน้าที่โสตศิลป์: รับงานเข้าคิว + อนุมัติระดับความเร่งด่วน + มอบหมายผู้รับผิดชอบ
      */
     public function acceptIntoQueue(Request $request, $id)

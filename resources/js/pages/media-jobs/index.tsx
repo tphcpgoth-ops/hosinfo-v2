@@ -434,18 +434,27 @@ const MediaJobsIndexPage: React.FC<IndexProps> = ({
                                                 </td>
 
                                                 <td className="text-center pe-3 text-nowrap">
-                                                    <Link
-                                                        href={`/media-jobs/${job.id}`}
-                                                        className={`btn btn-sm ${
-                                                            job.status === 'delivered' ? 'btn-warning text-dark fw-semibold' : 'btn-outline-primary'
-                                                        } d-inline-flex align-items-center gap-1`}
-                                                    >
-                                                        <IconifyIcon
-                                                            icon={job.status === 'delivered' ? 'tabler:checkbox' : 'tabler:eye'}
-                                                            className="fs-15"
-                                                        />
-                                                        <span>{job.status === 'delivered' ? 'ตรวจรับงาน' : 'เปิดดู'}</span>
-                                                    </Link>
+                                                    <div className="d-inline-flex align-items-center gap-1">
+                                                        <Link
+                                                            href={`/media-jobs/${job.id}`}
+                                                            className={`btn btn-sm ${
+                                                                job.status === 'delivered' ? 'btn-warning text-dark fw-semibold' : 'btn-outline-primary'
+                                                            } d-inline-flex align-items-center gap-1`}
+                                                        >
+                                                            <IconifyIcon
+                                                                icon={job.status === 'delivered' ? 'tabler:checkbox' : 'tabler:eye'}
+                                                                className="fs-15"
+                                                            />
+                                                            <span>{job.status === 'delivered' ? 'ตรวจรับงาน' : 'เปิดดู'}</span>
+                                                        </Link>
+                                                        <Link
+                                                            href={`/media-jobs/${job.id}/print`}
+                                                            className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center"
+                                                            title="พิมพ์เอกสารสรุปการรับงาน (A4)"
+                                                        >
+                                                            <IconifyIcon icon="tabler:printer" className="fs-15" />
+                                                        </Link>
+                                                    </div>
                                                 </td>
                                             </tr>
                                         );

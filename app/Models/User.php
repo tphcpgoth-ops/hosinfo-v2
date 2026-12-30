@@ -76,6 +76,38 @@ class User extends Authenticatable
     }
 
     /**
+     * ตรวจสอบว่าเป็นผู้มีสิทธิ์ใช้งานระบบติดตามหนี้ค้างชำระ (Admin หรือเจ้าหน้าที่การเงิน/ประกันสุขภาพที่กำหนด)
+     */
+    public function isDebtStaff(): bool
+    {
+        if ($this->role === 'admin') {
+            return true;
+        }
+        $allowedUserIds = \App\Models\DebtCollectionSetting::getAllowedUserIds();
+        if (in_array((int) $this->id, $allowedUserIds, true)) {
+            return true;
+        }
+        $allowedDeptIds = \App\Models\DebtCollectionSetting::getAllowedDepartmentIds();
+        return $this->department_id && in_array((int) $this->department_id, $allowedDeptIds, true);
+    }
+
+    /**
+     * ตรวจสอบสิทธิ์เข้าใช้งานหน้า HOSxP Replicate Server Monitor (Admin หรือกลุ่มงานสุขภาพดิจิทัลที่กำหนด)
+     */
+    public function isReplicateMonitorStaff(): bool
+    {
+        if ($this->role === 'admin') {
+            return true;
+        }
+        $allowedUsers = \App\Models\ReplicateMonitorSetting::getIntArray('allowed_user_ids');
+        if (in_array((int) $this->id, $allowedUsers, true)) {
+            return true;
+        }
+        $allowedDepts = \App\Models\ReplicateMonitorSetting::getIntArray('allowed_department_ids');
+        return $this->department_id && in_array((int) $this->department_id, $allowedDepts, true);
+    }
+
+    /**
      * Relationship: User belongs to a Department
      */
     public function department()

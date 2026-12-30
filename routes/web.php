@@ -164,6 +164,32 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/{id}/nudge', [\App\Http\Controllers\MediaJobController::class, 'nudgeRequester'])->whereNumber('id')->name('nudge');
     });
 
+    // ระบบตรวจสอบหนี้ค้างชำระผู้ป่วย HOSxP และพิมพ์หนังสือติดตามหนี้พร้อม Thai QR Payment
+    Route::prefix('debt-collections')->name('debt-collections.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\DebtCollectionController::class, 'index'])->name('index');
+        Route::get('/api/outstanding', [\App\Http\Controllers\DebtCollectionController::class, 'fetchOutstanding'])->name('api.outstanding');
+        Route::get('/api/expense-breakdown', [\App\Http\Controllers\DebtCollectionController::class, 'fetchExpenseBreakdown'])->name('api.expense-breakdown');
+
+        Route::get('/letters', [\App\Http\Controllers\DebtCollectionController::class, 'lettersIndex'])->name('letters');
+        Route::post('/letters/issue', [\App\Http\Controllers\DebtCollectionController::class, 'issueLetters'])->name('letters.issue');
+        Route::get('/letters/batch-print', [\App\Http\Controllers\DebtCollectionController::class, 'printLetters'])->name('letters.batch-print');
+        Route::get('/letters/{id}/print', [\App\Http\Controllers\DebtCollectionController::class, 'printLetters'])->whereNumber('id')->name('letters.print');
+        Route::post('/letters/{id}/update', [\App\Http\Controllers\DebtCollectionController::class, 'updateLetter'])->whereNumber('id')->name('letters.update');
+        Route::post('/letters/reconcile', [\App\Http\Controllers\DebtCollectionController::class, 'reconcileWithHosxp'])->name('letters.reconcile');
+
+        Route::get('/settings', [\App\Http\Controllers\DebtCollectionController::class, 'settings'])->name('settings');
+        Route::post('/settings', [\App\Http\Controllers\DebtCollectionController::class, 'saveSettings'])->name('settings.save');
+        Route::post('/settings/preview-qr', [\App\Http\Controllers\DebtCollectionController::class, 'previewQr'])->name('settings.preview-qr');
+    });
+
+    // ระบบตรวจสอบสถานะการสำรองข้อมูลฐานข้อมูล HOSxP (Replicate Server Monitor: 10.10.10.10 vs 10.10.10.20)
+    Route::prefix('replicate-monitor')->name('replicate-monitor.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\ReplicateMonitorController::class, 'index'])->name('index');
+        Route::get('/api/status', [\App\Http\Controllers\ReplicateMonitorController::class, 'fetchStatus'])->name('api.status');
+        Route::post('/settings', [\App\Http\Controllers\ReplicateMonitorController::class, 'saveSettings'])->name('settings.save');
+        Route::post('/test-line', [\App\Http\Controllers\ReplicateMonitorController::class, 'testLineAlert'])->name('test-line');
+    });
+
 });
 
 // osen theme pages

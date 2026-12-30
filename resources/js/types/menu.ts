@@ -16,6 +16,7 @@ export type MenuItemType = {
     isDisabled?: boolean;
     children?: MenuItemType[];
     roles?: string[];
+    permissionFlag?: string;
 };
 
 export type SubMenus = {

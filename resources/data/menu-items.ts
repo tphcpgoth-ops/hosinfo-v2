@@ -173,6 +173,39 @@ export const MENU_ITEMS: MenuItemType[] = [
             },
         ],
     },
+    {
+        key: 'debt-collections',
+        label: 'ติดตามหนี้ค้างชำระ',
+        icon: 'tabler:receipt-tax',
+        roles: ['admin', 'head', 'user'],
+        permissionFlag: 'isDebtStaff',
+        children: [
+            {
+                key: 'debt_collections_inspect',
+                label: 'ตรวจสอบลูกหนี้ HOSxP',
+                url: '/debt-collections',
+                parentKey: 'debt-collections',
+                roles: ['admin', 'head', 'user'],
+                permissionFlag: 'isDebtStaff',
+            },
+            {
+                key: 'debt_collections_letters',
+                label: 'ทะเบียนคุมหนังสือติดตามหนี้',
+                url: '/debt-collections/letters',
+                parentKey: 'debt-collections',
+                roles: ['admin', 'head', 'user'],
+                permissionFlag: 'isDebtStaff',
+            },
+            {
+                key: 'debt_collections_settings',
+                label: 'ตั้งค่าหนังสือ & บัญชี QR',
+                url: '/debt-collections/settings',
+                parentKey: 'debt-collections',
+                roles: ['admin', 'head', 'user'],
+                permissionFlag: 'isDebtStaff',
+            },
+        ],
+    },
     // {
     //     key: 'data-enrichment',
     //     label: 'ดึงข้อมูล HOSxP จาก Excel',
@@ -236,7 +269,7 @@ export const MENU_ITEMS: MenuItemType[] = [
         key: 'management',
         label: 'การจัดการ',
         isTitle: true,
-        roles: ['admin'],
+        permissionFlag: 'isReplicateMonitorStaff',
     },
     {
         key: 'users',
@@ -258,6 +291,14 @@ export const MENU_ITEMS: MenuItemType[] = [
         icon: 'tabler:brand-line',
         url: '/users/line-oa-settings',
         roles: ['admin'],
+    },
+    {
+        key: 'replicate-monitor',
+        label: 'มอนิเตอร์ฐานข้อมูลสำรอง',
+        icon: 'tabler:database-import',
+        url: '/replicate-monitor',
+        roles: ['admin', 'head', 'user'],
+        permissionFlag: 'isReplicateMonitorStaff',
     },
 ];
 

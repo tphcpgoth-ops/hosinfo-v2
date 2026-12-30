@@ -130,13 +130,17 @@ type AppMenuProps = {
 
 const AppMenu = ({ menuItems }: AppMenuProps) => {
     const { url, props } = usePage();
-    const user = (props.auth as any)?.user;
+    const authProps = (props.auth as any) || {};
+    const user = authProps?.user;
     const userRole = user?.role || 'guest';
 
     const filteredMenuItems = useMemo(() => {
         const filterItems = (items: MenuItemType[]): MenuItemType[] => {
             return items
                 .filter((item) => {
+                    if (item.permissionFlag && !authProps[item.permissionFlag]) {
+                        return false;
+                    }
                     if (!item.roles) return true;
                     return item.roles.includes(userRole);
                 })
@@ -155,7 +159,7 @@ const AppMenu = ({ menuItems }: AppMenuProps) => {
                 });
         };
         return filterItems(menuItems);
-    }, [menuItems, userRole]);
+    }, [menuItems, userRole, authProps]);
 
     const [activeMenuItems, setActiveMenuItems] = useState<Array<string>>([]);
     const toggleMenu = (menuItem: MenuItemType, show: boolean) => {

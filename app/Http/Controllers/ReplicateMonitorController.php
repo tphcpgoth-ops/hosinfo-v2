@@ -45,6 +45,9 @@ class ReplicateMonitorController extends Controller
             'allowed_user_ids' => ReplicateMonitorSetting::getIntArray('allowed_user_ids'),
             'announce_text' => $map['announce_text']
                 ?? 'ระบบ Server Monitor เพื่อตรวจสอบสถานะการสำรองข้อมูล HOSxP ระหว่างเครื่องหลัก (10.10.10.10) กับเครื่องสำรอง (10.10.10.20)',
+            'confirm_strikes' => max(1, (int) ($map['confirm_strikes'] ?? 3)),
+            'consecutive_failures' => max(0, (int) ($map['consecutive_failures'] ?? 0)),
+            'consecutive_recoveries' => max(0, (int) ($map['consecutive_recoveries'] ?? 0)),
             'last_alert_state' => $map['last_alert_state'] ?? 'OK',
             'last_alert_sent_at' => $map['last_alert_sent_at'] ?? '',
         ];
@@ -104,15 +107,17 @@ class ReplicateMonitorController extends Controller
     ): array {
         $settings = $this->getSettingsSnapshot();
         $apiUrl = $this->hosxpApiBaseUrl();
-        $timeout = $mode === 'full' ? 50 : 18;
+        $timeout = $mode === 'full' ? 60 : 24;
 
         try {
-            $res = Http::timeout($timeout)->get($apiUrl . '/api/v1/replicate-monitor/status', [
-                'mode' => $mode,
-                'force' => $force ? 'true' : 'false',
-                'warn_threshold' => $settings['warn_threshold'],
-                'critical_threshold' => $settings['critical_threshold'],
-            ]);
+            $res = Http::retry(2, 350, throw: false)
+                ->timeout($timeout)
+                ->get($apiUrl . '/api/v1/replicate-monitor/status', [
+                    'mode' => $mode,
+                    'force' => $force ? 'true' : 'false',
+                    'warn_threshold' => $settings['warn_threshold'],
+                    'critical_threshold' => $settings['critical_threshold'],
+                ]);
 
             if (!$res->successful()) {
                 return [
@@ -180,13 +185,27 @@ class ReplicateMonitorController extends Controller
         $prevState = (string) ($settings['last_alert_state'] ?? 'OK');
         $lastSentStr = (string) ($settings['last_alert_sent_at'] ?? '');
         $cooldownMins = max(1, (int) ($settings['cooldown_minutes'] ?? 15));
+        $requiredStrikes = max(1, (int) ($settings['confirm_strikes'] ?? 3));
+        $failStreak = max(0, (int) ($settings['consecutive_failures'] ?? 0));
+        $okStreak = max(0, (int) ($settings['consecutive_recoveries'] ?? 0));
         $ovstDiff = (int) ($snapshot['ovst_diff'] ?? 0);
         $maxDiff = (int) ($snapshot['max_abs_diff'] ?? 0);
         $msg = (string) ($snapshot['overall_message'] ?? '');
 
+        // Anti-Flapping / Hysteresis: ต้องตรวจพบผิดปกติติดต่อกันครบ $requiredStrikes ครั้ง (เช่น 3 รอบติดกัน) ก่อนยืนยันส่งแจ้งเตือน
         if (in_array($overall, ['CRITICAL', 'OFFLINE'], true)) {
+            $failStreak++;
+            ReplicateMonitorSetting::setMany([
+                'consecutive_failures' => (string) $failStreak,
+                'consecutive_recoveries' => '0',
+            ]);
+
+            if ($failStreak < $requiredStrikes) {
+                return;
+            }
+
             $cooldownPassed = true;
-            if ($prevState === 'ALERT' && $lastSentStr !== '') {
+            if ($lastSentStr !== '') {
                 try {
                     $lastDt = Carbon::parse($lastSentStr);
                     $cooldownPassed = $lastDt->diffInMinutes(now()) >= $cooldownMins;
@@ -195,7 +214,8 @@ class ReplicateMonitorController extends Controller
                 }
             }
 
-            if ($prevState !== 'ALERT' || $cooldownPassed) {
+            // เคารพ Cooldown เสมอ แม้จะเพิ่งสลับสถานะ เพื่อป้องกันการส่ง LINE รัวสลับไปมา
+            if ($prevState !== 'ALERT' && $cooldownPassed) {
                 $sentCount = 0;
                 if (!empty($settings['line_alert_enabled']) && $lineService->isConfigured()) {
                     $recipients = $this->resolveLineRecipients($settings);
@@ -233,7 +253,9 @@ class ReplicateMonitorController extends Controller
                     'line_sent_count' => $sentCount,
                     'details' => [
                         'main_online' => $snapshot['main_server']['online'] ?? null,
+                        'main_error' => $snapshot['main_server']['error'] ?? null,
                         'replicate_online' => $snapshot['replicate_server']['online'] ?? null,
+                        'replicate_error' => $snapshot['replicate_server']['error'] ?? null,
                     ],
                 ]);
 
@@ -241,46 +263,77 @@ class ReplicateMonitorController extends Controller
                     'last_alert_state' => 'ALERT',
                     'last_alert_sent_at' => now()->toDateTimeString(),
                 ]);
-            }
-        } elseif ($overall === 'OK' && $prevState === 'ALERT') {
-            $sentCount = 0;
-            if (!empty($settings['line_alert_enabled']) && $lineService->isConfigured()) {
-                $recipients = $this->resolveLineRecipients($settings);
-                if ($recipients->isNotEmpty()) {
-                    $flex = $this->buildReplicateFlexCard(
-                        isRecovery: true,
-                        title: '✅ Replicate Server กลับมาซิงค์ปกติแล้ว',
-                        snapshot: $snapshot
-                    );
-                    foreach ($recipients as $u) {
-                        $ok = $lineService->pushMessages(
-                            (string) $u->line_user_id,
-                            [$flex],
-                            null,
-                            $u->id,
-                            'user',
-                            'replicate_recovered',
-                            "แจ้งสถานะ Replicate กลับมาปกติ ถึง {$u->name}"
+            } elseif ($prevState === 'ALERT' && $cooldownPassed) {
+                $sentCount = 0;
+                if (!empty($settings['line_alert_enabled']) && $lineService->isConfigured()) {
+                    $recipients = $this->resolveLineRecipients($settings);
+                    if ($recipients->isNotEmpty()) {
+                        $flex = $this->buildReplicateFlexCard(
+                            isRecovery: false,
+                            title: $overall === 'OFFLINE'
+                                ? '🚨 [เตือนซ้ำ] ฐานข้อมูลยังขาดการเชื่อมต่อ'
+                                : '🚨 [เตือนซ้ำ] Replicate ยังตามหลังเกินเกณฑ์',
+                            snapshot: $snapshot
                         );
-                        if ($ok) {
-                            $sentCount++;
+                        foreach ($recipients as $u) {
+                            if ($lineService->pushMessages((string) $u->line_user_id, [$flex], null, $u->id, 'user', 'replicate_alert_repeat', "เตือนซ้ำ Replicate Monitor ถึง {$u->name}")) {
+                                $sentCount++;
+                            }
                         }
                     }
                 }
+                ReplicateMonitorSetting::setMany([
+                    'last_alert_sent_at' => now()->toDateTimeString(),
+                ]);
             }
-
-            ReplicateMonitorEvent::create([
-                'event_type' => 'recovered',
-                'overall_status' => 'OK',
-                'ovst_diff' => $ovstDiff,
-                'max_abs_diff' => $maxDiff,
-                'summary_message' => 'ระบบ Replicate ระหว่างเครื่องหลักและเครื่องสำรองกลับมาซิงค์ตรงกันตามปกติแล้ว',
-                'line_sent_count' => $sentCount,
-            ]);
-
+        } elseif ($overall === 'OK') {
+            $okStreak++;
             ReplicateMonitorSetting::setMany([
-                'last_alert_state' => 'OK',
+                'consecutive_failures' => '0',
+                'consecutive_recoveries' => (string) $okStreak,
             ]);
+
+            // ต้องกลับมา OK ติดต่อกันอย่างน้อย 2 รอบ จึงยืนยันว่าหายดีจริงและส่งแจ้ง Recovery
+            if ($prevState === 'ALERT' && $okStreak >= 2) {
+                $sentCount = 0;
+                if (!empty($settings['line_alert_enabled']) && $lineService->isConfigured()) {
+                    $recipients = $this->resolveLineRecipients($settings);
+                    if ($recipients->isNotEmpty()) {
+                        $flex = $this->buildReplicateFlexCard(
+                            isRecovery: true,
+                            title: '✅ Replicate Server กลับมาซิงค์ปกติแล้ว',
+                            snapshot: $snapshot
+                        );
+                        foreach ($recipients as $u) {
+                            $ok = $lineService->pushMessages(
+                                (string) $u->line_user_id,
+                                [$flex],
+                                null,
+                                $u->id,
+                                'user',
+                                'replicate_recovered',
+                                "แจ้งสถานะ Replicate กลับมาปกติ ถึง {$u->name}"
+                            );
+                            if ($ok) {
+                                $sentCount++;
+                            }
+                        }
+                    }
+                }
+
+                ReplicateMonitorEvent::create([
+                    'event_type' => 'recovered',
+                    'overall_status' => 'OK',
+                    'ovst_diff' => $ovstDiff,
+                    'max_abs_diff' => $maxDiff,
+                    'summary_message' => 'ระบบ Replicate ระหว่างเครื่องหลักและเครื่องสำรองกลับมาซิงค์ตรงกันตามปกติแล้ว',
+                    'line_sent_count' => $sentCount,
+                ]);
+
+                ReplicateMonitorSetting::setMany([
+                    'last_alert_state' => 'OK',
+                ]);
+            }
         }
     }
 

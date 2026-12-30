@@ -195,6 +195,8 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
         return () => clearInterval(timer);
     }, []);
 
+    const softOfflineStrikeRef = useRef<number>(0);
+
     const fetchMonitorData = useCallback(
         async (targetMode: 'today' | 'full', forceRefresh = false) => {
             if (inFlightRef.current) return;
@@ -208,16 +210,44 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                     },
                 });
                 const payload = res.data as SnapshotData;
-                setSnapshot(payload);
+
+                // ป้องกันหน้าจอกะพริบแดงชั่ววูบจากเน็ตสะดุด 1 ครั้ง: หากเคย Online อยู่แล้วหลุดครั้งแรก ให้ลองเช็คซ้ำยืนยันทันทีอีก 1 รอบก่อนเปลี่ยนหน้าจอเป็น OFFLINE
                 if (
-                    soundEnabled &&
-                    (payload?.overall_status === 'CRITICAL' ||
-                        payload?.overall_status === 'OFFLINE')
+                    payload?.overall_status === 'OFFLINE' &&
+                    !forceRefresh &&
+                    softOfflineStrikeRef.current === 0
                 ) {
-                    playBeepAlert();
+                    softOfflineStrikeRef.current = 1;
+                    const retryRes = await axios.get('/replicate-monitor/api/status', {
+                        params: { mode: targetMode, force: 1 },
+                    });
+                    const retryPayload = retryRes.data as SnapshotData;
+                    if (retryPayload?.overall_status !== 'OFFLINE') {
+                        softOfflineStrikeRef.current = 0;
+                    }
+                    setSnapshot(retryPayload);
+                    if (
+                        soundEnabled &&
+                        (retryPayload?.overall_status === 'CRITICAL' ||
+                            retryPayload?.overall_status === 'OFFLINE')
+                    ) {
+                        playBeepAlert();
+                    }
+                } else {
+                    if (payload?.overall_status !== 'OFFLINE') {
+                        softOfflineStrikeRef.current = 0;
+                    }
+                    setSnapshot(payload);
+                    if (
+                        soundEnabled &&
+                        (payload?.overall_status === 'CRITICAL' ||
+                            payload?.overall_status === 'OFFLINE')
+                    ) {
+                        playBeepAlert();
+                    }
                 }
             } catch {
-                // keep previous snapshot or mark offline
+                // รักษาข้อมูลล่าสุดบนหน้าจอไว้ชั่วคราวหาก Network กระตุก 1 รอบ
             } finally {
                 setLoading(false);
                 setRefreshing(false);

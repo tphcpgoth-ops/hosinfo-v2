@@ -58,6 +58,87 @@ class UserController extends Controller
     }
 
     /**
+     * บันทึกภาพลายเซ็นอิเล็กทรอนิกส์ (รองรับทั้งอัปโหลดไฟล์ภาพ และ Base64 PNG จากกระดานวาดลายเซ็น/ตัดพื้นหลังขาว)
+     */
+    public function updateSignature(Request $request, ?int $id = null)
+    {
+        $currentUser = $request->user();
+        $targetUser = $id ? User::findOrFail($id) : $currentUser;
+
+        if ($currentUser->role !== 'admin' && $currentUser->id !== $targetUser->id) {
+            abort(403, 'คุณไม่มีสิทธิ์แก้ไขภาพลายเซ็นของผู้อื่น');
+        }
+
+        $request->validate([
+            'signature' => 'nullable|image|mimes:png,jpeg,jpg,webp|max:2048',
+            'signature_data' => 'nullable|string|max:3200000',
+        ]);
+
+        if (!$request->hasFile('signature') && !$request->filled('signature_data')) {
+            return redirect()->back()->with('error', 'กรุณาวาดลายเซ็นหรือเลือกไฟล์ภาพลายเซ็นก่อนบันทึก');
+        }
+
+        $newPath = null;
+
+        if ($request->filled('signature_data')) {
+            $rawData = (string) $request->input('signature_data');
+            if (!preg_match('/^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+\/=\r\n]+)$/', $rawData, $matches)) {
+                return redirect()->back()->with('error', 'รูปแบบข้อมูลภาพลายเซ็นไม่ถูกต้อง');
+            }
+
+            $binary = base64_decode($matches[2], true);
+            if ($binary === false || strlen($binary) < 64 || strlen($binary) > 2 * 1024 * 1024) {
+                return redirect()->back()->with('error', 'ขนาดภาพลายเซ็นต้องไม่เกิน 2 MB');
+            }
+
+            $imgInfo = @getimagesizefromstring($binary);
+            if ($imgInfo === false || !in_array($imgInfo[2], [IMAGETYPE_PNG, IMAGETYPE_JPEG, IMAGETYPE_WEBP], true)) {
+                return redirect()->back()->with('error', 'ไฟล์ที่ส่งมาไม่ใช่รูปภาพที่รองรับ');
+            }
+
+            $ext = $matches[1] === 'jpg' ? 'jpeg' : $matches[1];
+            $ext = $ext === 'jpeg' ? 'jpg' : $ext;
+            $fileName = 'signatures/sig_' . $targetUser->id . '_' . now()->format('YmdHis') . '_' . \Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(6)) . '.' . $ext;
+            \Illuminate\Support\Facades\Storage::disk('public')->put($fileName, $binary);
+            $newPath = $fileName;
+        } elseif ($request->hasFile('signature')) {
+            $newPath = $request->file('signature')->store('signatures', 'public');
+        }
+
+        if ($newPath) {
+            if ($targetUser->signature_image && \Illuminate\Support\Facades\Storage::disk('public')->exists($targetUser->signature_image)) {
+                \Illuminate\Support\Facades\Storage::disk('public')->delete($targetUser->signature_image);
+            }
+            $targetUser->signature_image = $newPath;
+            $targetUser->save();
+        }
+
+        return redirect()->back()->with('success', 'บันทึกภาพลายเซ็นเรียบร้อยแล้ว สามารถนำไปใช้ในเอกสารสำหรับพิมพ์ได้ทันที');
+    }
+
+    /**
+     * ลบภาพลายเซ็นออกจากโปรไฟล์
+     */
+    public function deleteSignature(Request $request, ?int $id = null)
+    {
+        $currentUser = $request->user();
+        $targetUser = $id ? User::findOrFail($id) : $currentUser;
+
+        if ($currentUser->role !== 'admin' && $currentUser->id !== $targetUser->id) {
+            abort(403, 'คุณไม่มีสิทธิ์ลบภาพลายเซ็นของผู้อื่น');
+        }
+
+        if ($targetUser->signature_image && \Illuminate\Support\Facades\Storage::disk('public')->exists($targetUser->signature_image)) {
+            \Illuminate\Support\Facades\Storage::disk('public')->delete($targetUser->signature_image);
+        }
+
+        $targetUser->signature_image = null;
+        $targetUser->save();
+
+        return redirect()->back()->with('success', 'ลบภาพลายเซ็นออกจากโปรไฟล์เรียบร้อยแล้ว');
+    }
+
+    /**
      * Display a listing of the resource.
      */
     public function index()

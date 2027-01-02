@@ -1,13 +1,14 @@
-import React from 'react';
+import React, { useState } from 'react';
 import PageTitle from '@/components/PageTitle';
 import IconifyIcon from '@/components/wrappers/IconifyIcon';
 import MainLayout from '@/layouts/MainLayout';
-import { Button } from 'react-bootstrap';
+import { Button, Form } from 'react-bootstrap';
 import { Link } from '@inertiajs/react';
 import { DischargeFollowupRecord, formatThaiSlashDate } from './constants';
 
 interface ShowProps {
     followup: DischargeFollowupRecord;
+    recorderSignatureUrl?: string | null;
 }
 
 const PrintCheck: React.FC<{ checked: boolean; label: string }> = ({ checked, label }) => (
@@ -48,8 +49,9 @@ const DottedVal: React.FC<{ value?: string | number | null; minWidth?: string }>
     </span>
 );
 
-const DischargeFollowupShowPage: React.FC<ShowProps> = ({ followup }) => {
+const DischargeFollowupShowPage: React.FC<ShowProps> = ({ followup, recorderSignatureUrl }) => {
     const actions = Array.isArray(followup.actions_taken) ? followup.actions_taken : [];
+    const [showSignature, setShowSignature] = useState<boolean>(true);
 
     return (
         <MainLayout>
@@ -116,6 +118,16 @@ const DischargeFollowupShowPage: React.FC<ShowProps> = ({ followup }) => {
                     subTitle="พิมพ์แบบฟอร์ม A4"
                     rightContent={
                         <div className="d-flex flex-wrap align-items-center gap-2">
+                            {recorderSignatureUrl && (
+                                <Form.Check
+                                    type="switch"
+                                    id="toggle-followup-signature"
+                                    className="me-1 mb-0"
+                                    label={<span className="small fw-semibold">แสดงลายเซ็นผู้บันทึก</span>}
+                                    checked={showSignature}
+                                    onChange={(e) => setShowSignature(e.target.checked)}
+                                />
+                            )}
                             <Link href="/discharge-followups" className="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1">
                                 <IconifyIcon icon="tabler:arrow-left" className="fs-16" />
                                 กลับหน้ารายการ
@@ -445,9 +457,31 @@ const DischargeFollowupShowPage: React.FC<ShowProps> = ({ followup }) => {
                         </tr>
                         <tr>
                             <td>
-                                <div className="d-flex flex-wrap align-items-baseline justify-content-between gap-2">
-                                    <span>
-                                        ผู้บันทึก <DottedVal value={followup.recorder_name} minWidth="270px" />
+                                <div className="d-flex flex-wrap align-items-end justify-content-between gap-2">
+                                    <span className="d-inline-flex align-items-end flex-wrap">
+                                        <span className="me-1">ผู้บันทึก</span>
+                                        {showSignature && recorderSignatureUrl && (
+                                            <span
+                                                style={{
+                                                    display: 'inline-flex',
+                                                    flexDirection: 'column',
+                                                    alignItems: 'center',
+                                                    marginRight: '6px',
+                                                }}
+                                            >
+                                                <img
+                                                    src={recorderSignatureUrl}
+                                                    alt="ลายเซ็นผู้บันทึก"
+                                                    style={{
+                                                        maxHeight: '36px',
+                                                        maxWidth: '125px',
+                                                        objectFit: 'contain',
+                                                        marginBottom: '-3px',
+                                                    }}
+                                                />
+                                            </span>
+                                        )}
+                                        <DottedVal value={followup.recorder_name} minWidth={showSignature && recorderSignatureUrl ? '180px' : '270px'} />
                                     </span>
                                     <span>
                                         ตำแหน่ง/หน่วยงาน <DottedVal value={followup.recorder_position_department} minWidth="230px" />

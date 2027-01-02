@@ -6,6 +6,7 @@ import IconifyIcon from '@/components/wrappers/IconifyIcon';
 import tphcpHospitalLogo from '@/images/tphcp-hospital-logo.png';
 import { Head, Link, router } from '@inertiajs/react';
 import { Alert, Badge, Button, Card, CardBody, Col, Form, Row } from 'react-bootstrap';
+import { findSignatureUrlByName, SignableUserItem } from '@/utils/signatureMatch';
 import {
     buildClientThaiQrPayload,
     DebtLetterRecord,
@@ -26,6 +27,7 @@ interface PrintPageProps {
     settings: DebtSettings;
     hospitalName: string;
     initialViewMode?: 'letter' | 'envelope';
+    signableUsers?: SignableUserItem[];
 }
 
 function getDefaultSubject(round: number): string {
@@ -43,6 +45,7 @@ const DebtCollectionPrintPage: React.FC<PrintPageProps> = ({
     settings,
     hospitalName = 'โรงพยาบาลสมเด็จพระยุพราชตะพานหิน',
     initialViewMode = 'letter',
+    signableUsers = [],
 }) => {
     const isSingle = letters.length === 1;
     const first = letters[0];
@@ -84,6 +87,7 @@ const DebtCollectionPrintPage: React.FC<PrintPageProps> = ({
     const [customBody, setCustomBody] = useState<string>(first?.custom_body || '');
     const [showEditor, setShowEditor] = useState<boolean>(isSingle);
     const [saving, setSaving] = useState<boolean>(false);
+    const [showSignature, setShowSignature] = useState<boolean>(true);
 
     // เตรียมรายการหนังสือที่จะเรนเดอร์ (ถ้าเป็นฉบับเดียวให้นำค่าที่แก้สดบนหน้าจอมารวมคำนวณ QR ทันที)
     const effectiveLetters = useMemo(() => {
@@ -304,7 +308,17 @@ const DebtCollectionPrintPage: React.FC<PrintPageProps> = ({
                     }
                     subTitle="หนังสือราชการขนาด A4 พร้อม Thai QR Payment สแกนชำระเงินทันที และโหมดพิมพ์ซองจดหมาย"
                     rightContent={
-                        <div className="d-flex flex-wrap gap-2">
+                        <div className="d-flex flex-wrap align-items-center gap-2">
+                            {viewMode === 'letter' && (
+                                <Form.Check
+                                    type="switch"
+                                    id="toggle-debt-signature"
+                                    className="me-1 mb-0"
+                                    label={<span className="small fw-semibold">แสดงลายเซ็นโปรไฟล์</span>}
+                                    checked={showSignature}
+                                    onChange={(e) => setShowSignature(e.target.checked)}
+                                />
+                            )}
                             <div className="btn-group btn-group-sm" role="group">
                                 <Button
                                     variant={viewMode === 'letter' ? 'dark' : 'outline-dark'}
@@ -472,10 +486,16 @@ const DebtCollectionPrintPage: React.FC<PrintPageProps> = ({
                                     <Form.Label className="small fw-semibold mb-1">ชื่อผู้ลงนาม</Form.Label>
                                     <Form.Control
                                         size="sm"
+                                        list="debt-print-signers"
                                         value={signerName}
                                         onChange={(e) => setSignerName(e.target.value)}
                                         placeholder="เว้นว่างเพื่อแสดงเส้นประ"
                                     />
+                                    <datalist id="debt-print-signers">
+                                        {signableUsers.map((u) => (
+                                            <option key={u.id} value={u.name} />
+                                        ))}
+                                    </datalist>
                                 </Col>
                                 <Col md={4}>
                                     <Form.Label className="small fw-semibold mb-1">ตำแหน่งผู้ลงนาม</Form.Label>
@@ -781,29 +801,66 @@ const DebtCollectionPrintPage: React.FC<PrintPageProps> = ({
                                 </p>
 
                                 {/* ช่องลงนาม */}
-                                <div
-                                    style={{
-                                        width: '54%',
-                                        marginLeft: 'auto',
-                                        textAlign: 'center',
-                                        marginTop: '10px',
-                                        marginBottom: '12px',
-                                        lineHeight: 1.5,
-                                    }}
-                                >
-                                    <div style={{ marginBottom: '26px' }}>ขอแสดงความนับถือ</div>
-                                    <div>
-                                        (
-                                        {lt.signer_name && lt.signer_name.trim() !== ''
-                                            ? lt.signer_name
-                                            : '........................................................'}
-                                        )
-                                    </div>
-                                    <div>{lt.signer_position || `ผู้อำนวยการ${hospitalName}`}</div>
-                                    {lt.signer_acting_for && lt.signer_acting_for.trim() !== '' && (
-                                        <div>{lt.signer_acting_for}</div>
-                                    )}
-                                </div>
+                                {(() => {
+                                    const matchedSigUrl = showSignature
+                                        ? findSignatureUrlByName(lt.signer_name, signableUsers)
+                                        : null;
+                                    return (
+                                        <div
+                                            style={{
+                                                width: '54%',
+                                                marginLeft: 'auto',
+                                                textAlign: 'center',
+                                                marginTop: '10px',
+                                                marginBottom: '12px',
+                                                lineHeight: 1.5,
+                                            }}
+                                        >
+                                            <div
+                                                style={{
+                                                    marginBottom: matchedSigUrl ? '2px' : '26px',
+                                                }}
+                                            >
+                                                ขอแสดงความนับถือ
+                                            </div>
+                                            {matchedSigUrl && (
+                                                <div
+                                                    style={{
+                                                        height: '44px',
+                                                        display: 'flex',
+                                                        alignItems: 'center',
+                                                        justifyContent: 'center',
+                                                        marginBottom: '2px',
+                                                    }}
+                                                >
+                                                    <img
+                                                        src={matchedSigUrl}
+                                                        alt="ลายเซ็นผู้ลงนาม"
+                                                        style={{
+                                                            maxHeight: '44px',
+                                                            maxWidth: '175px',
+                                                            objectFit: 'contain',
+                                                        }}
+                                                    />
+                                                </div>
+                                            )}
+                                            <div>
+                                                (
+                                                {lt.signer_name && lt.signer_name.trim() !== ''
+                                                    ? lt.signer_name
+                                                    : '........................................................'}
+                                                )
+                                            </div>
+                                            <div>
+                                                {lt.signer_position || `ผู้อำนวยการ${hospitalName}`}
+                                            </div>
+                                            {lt.signer_acting_for &&
+                                                lt.signer_acting_for.trim() !== '' && (
+                                                    <div>{lt.signer_acting_for}</div>
+                                                )}
+                                        </div>
+                                    );
+                                })()}
                             </div>
 
                             {/* 2. ส่วนท้ายกระดาษ: กรอบช่องทางชำระเงิน & Thai QR Payment สแกนจ่ายทันที */}

@@ -6,6 +6,8 @@ import IconifyIcon from '@/components/wrappers/IconifyIcon';
 import Select from 'react-select';
 import Swal from 'sweetalert2';
 import { useNotificationContext } from '@/context/useNotificationContext';
+import SignatureManagerCard from '@/components/SignatureManagerCard';
+
 interface User {
     id: number;
     name: string;
@@ -14,6 +16,8 @@ interface User {
     role: string;
     department_id: number | null;
     is_active: boolean;
+    signature_image?: string | null;
+    signature_url?: string | null;
     line_user_id?: string | null;
     line_display_name?: string | null;
 }
@@ -251,6 +255,15 @@ const EditUserPage = ({ user, departments }: Props) => {
                             </form>
                         </CardBody>
                     </Card>
+
+                    <div className="mt-3">
+                        <SignatureManagerCard
+                            userId={user.id}
+                            userName={user.name}
+                            signatureUrl={user.signature_url}
+                            isSelf={isSelf}
+                        />
+                    </div>
                 </Col>
             </Row>
         </MainLayout>

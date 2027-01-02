@@ -98,6 +98,8 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('/users/profile', [\App\Http\Controllers\UserController::class, 'profile'])->name('users.profile');
     Route::post('/users/profile/avatar', [\App\Http\Controllers\UserController::class, 'updateAvatar'])->name('users.avatar');
+    Route::post('/users/profile/signature/{id?}', [\App\Http\Controllers\UserController::class, 'updateSignature'])->whereNumber('id')->name('users.signature.update');
+    Route::post('/users/profile/signature-delete/{id?}', [\App\Http\Controllers\UserController::class, 'deleteSignature'])->whereNumber('id')->name('users.signature.delete');
     Route::post('/users/line/generate-qr', [\App\Http\Controllers\UserController::class, 'generateLineLinkQr'])->name('users.line.generate-qr');
     Route::get('/users/line/check-status', [\App\Http\Controllers\UserController::class, 'checkLineLinkStatus'])->name('users.line.check-status');
     Route::post('/users/line/unlink/{id?}', [\App\Http\Controllers\UserController::class, 'unlinkLineAccount'])->name('users.line.unlink');
@@ -182,11 +184,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
         Route::post('/settings/preview-qr', [\App\Http\Controllers\DebtCollectionController::class, 'previewQr'])->name('settings.preview-qr');
     });
 
-    // ระบบตรวจสอบสถานะการสำรองข้อมูลฐานข้อมูล HOSxP (Replicate Server Monitor: 10.10.10.10 vs 10.10.10.20)
+    // ระบบตรวจสอบสถานะการสำรองข้อมูลฐานข้อมูล HOSxP (Replicate Server Monitor — ตั้งค่าเชื่อมต่อผ่านหน้า Admin ไม่พึ่งพา .env)
     Route::prefix('replicate-monitor')->name('replicate-monitor.')->group(function () {
         Route::get('/', [\App\Http\Controllers\ReplicateMonitorController::class, 'index'])->name('index');
         Route::get('/api/status', [\App\Http\Controllers\ReplicateMonitorController::class, 'fetchStatus'])->name('api.status');
+        Route::get('/settings', [\App\Http\Controllers\ReplicateMonitorController::class, 'adminSettings'])->name('settings');
         Route::post('/settings', [\App\Http\Controllers\ReplicateMonitorController::class, 'saveSettings'])->name('settings.save');
+        Route::post('/test-connection', [\App\Http\Controllers\ReplicateMonitorController::class, 'testConnection'])->name('test-connection');
         Route::post('/test-line', [\App\Http\Controllers\ReplicateMonitorController::class, 'testLineAlert'])->name('test-line');
     });
 

@@ -3,10 +3,8 @@ import MainLayout from '@/layouts/MainLayout';
 import PageTitle from '@/components/PageTitle';
 import IconifyIcon from '@/components/wrappers/IconifyIcon';
 import mysqlReplicateIcon from '@/images/mysql_replicate_icon.png';
-import { Head, useForm } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import axios from 'axios';
-import Select from 'react-select';
-import Swal from 'sweetalert2';
 import {
     Alert,
     Badge,
@@ -15,7 +13,6 @@ import {
     CardBody,
     Col,
     Form,
-    Modal,
     Row,
     Spinner,
     Table,
@@ -50,10 +47,11 @@ interface TableComparisonRow {
 
 interface SnapshotData {
     success?: boolean;
+    not_configured?: boolean;
     checked_at: string;
     mode: 'today' | 'full';
     cached?: boolean;
-    overall_status: 'OK' | 'WARNING' | 'CRITICAL' | 'OFFLINE';
+    overall_status: 'OK' | 'WARNING' | 'CRITICAL' | 'OFFLINE' | 'NOT_CONFIGURED';
     overall_message: string;
     ovst_diff: number;
     max_abs_diff: number;
@@ -65,18 +63,13 @@ interface SnapshotData {
 }
 
 interface MonitorSettings {
-    line_alert_enabled: boolean;
-    warn_threshold: number;
-    critical_threshold: number;
-    cooldown_minutes: number;
-    notify_admins: boolean;
-    notify_department_ids: number[];
-    notify_user_ids: number[];
-    allowed_department_ids: number[];
-    allowed_user_ids: number[];
+    connection_via: 'hosxp_api' | 'direct_pdo';
+    main_db_host: string;
+    main_db_name: string;
+    rep_db_host: string;
+    rep_db_name: string;
+    db_configured: boolean;
     announce_text: string;
-    last_alert_state: string;
-    last_alert_sent_at: string;
 }
 
 interface MonitorEventRecord {
@@ -92,14 +85,6 @@ interface MonitorEventRecord {
 
 interface PageProps {
     settings: MonitorSettings;
-    departments: Array<{ id: number; dp_name: string }>;
-    users: Array<{
-        id: number;
-        name: string;
-        role: string;
-        department_id: number | null;
-        line_user_id?: string | null;
-    }>;
     recentEvents: MonitorEventRecord[];
     lineConfigured: boolean;
     isAdmin: boolean;
@@ -142,44 +127,28 @@ function formatApproxMillion(val?: number | null): string {
 
 const ReplicateMonitorPage: React.FC<PageProps> = ({
     settings,
-    departments,
-    users,
     recentEvents,
-    lineConfigured,
     isAdmin,
     hospitalName,
     initialFullscreen = false,
 }) => {
     const [mode, setMode] = useState<'today' | 'full'>('today');
-    const [refreshSec, setRefreshSec] = useState<number>(10);
-    const [countdown, setCountdown] = useState<number>(10);
+    const [refreshSec, setRefreshSec] = useState<number>(15);
+    const [countdown, setCountdown] = useState<number>(15);
     const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
     const [isFullscreen, setIsFullscreen] = useState<boolean>(initialFullscreen);
     const [tvTheme, setTvTheme] = useState<'dark_noc' | 'classic_rcm'>('dark_noc');
     const [clockStr, setClockStr] = useState<string>('');
 
-    const [loading, setLoading] = useState<boolean>(true);
+    const [loading, setLoading] = useState<boolean>(settings.db_configured);
     const [refreshing, setRefreshing] = useState<boolean>(false);
     const [snapshot, setSnapshot] = useState<SnapshotData | null>(null);
-    const [settingsModalOpen, setSettingsModalOpen] = useState<boolean>(false);
-    const [testingLine, setTestingLine] = useState<boolean>(false);
 
     const inFlightRef = useRef<boolean>(false);
+    const softOfflineStrikeRef = useRef<number>(0);
 
-    const { data, setData, post, processing } = useForm({
-        line_alert_enabled: settings.line_alert_enabled ?? true,
-        warn_threshold: settings.warn_threshold || 3,
-        critical_threshold: settings.critical_threshold || 10,
-        cooldown_minutes: settings.cooldown_minutes || 15,
-        notify_admins: settings.notify_admins ?? true,
-        notify_department_ids: settings.notify_department_ids || [],
-        notify_user_ids: settings.notify_user_ids || [],
-        allowed_department_ids: settings.allowed_department_ids || [],
-        allowed_user_ids: settings.allowed_user_ids || [],
-        announce_text:
-            settings.announce_text ||
-            'ระบบ Server Monitor เพื่อตรวจสอบสถานะการสำรองข้อมูล HOSxP ระหว่างเครื่องหลัก (10.10.10.10) กับเครื่องสำรอง (10.10.10.20)',
-    });
+    const mainHostDisplay = snapshot?.main_server?.host || settings.main_db_host || 'ยังไม่ตั้งค่า';
+    const repHostDisplay = snapshot?.replicate_server?.host || settings.rep_db_host || 'ยังไม่ตั้งค่า';
 
     // นาฬิกาดิจิทัลเดินทุกวินาที
     useEffect(() => {
@@ -195,10 +164,12 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
         return () => clearInterval(timer);
     }, []);
 
-    const softOfflineStrikeRef = useRef<number>(0);
-
     const fetchMonitorData = useCallback(
         async (targetMode: 'today' | 'full', forceRefresh = false) => {
+            if (!settings.db_configured) {
+                setLoading(false);
+                return;
+            }
             if (inFlightRef.current) return;
             inFlightRef.current = true;
             setRefreshing(true);
@@ -211,7 +182,6 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                 });
                 const payload = res.data as SnapshotData;
 
-                // ป้องกันหน้าจอกะพริบแดงชั่ววูบจากเน็ตสะดุด 1 ครั้ง: หากเคย Online อยู่แล้วหลุดครั้งแรก ให้ลองเช็คซ้ำยืนยันทันทีอีก 1 รอบก่อนเปลี่ยนหน้าจอเป็น OFFLINE
                 if (
                     payload?.overall_status === 'OFFLINE' &&
                     !forceRefresh &&
@@ -255,16 +225,17 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                 setCountdown(refreshSec);
             }
         },
-        [soundEnabled, refreshSec]
+        [settings.db_configured, soundEnabled, refreshSec]
     );
 
     useEffect(() => {
-        fetchMonitorData(mode, false);
-    }, [mode]);
+        if (settings.db_configured) {
+            fetchMonitorData(mode, false);
+        }
+    }, [mode, settings.db_configured]);
 
-    // ตัวนับถอยหลัง Auto-Refresh
     useEffect(() => {
-        if (refreshSec <= 0) return;
+        if (!settings.db_configured || refreshSec <= 0) return;
         setCountdown(refreshSec);
         const timer = setInterval(() => {
             setCountdown((prev) => {
@@ -276,9 +247,8 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
             });
         }, 1000);
         return () => clearInterval(timer);
-    }, [refreshSec, mode, fetchMonitorData]);
+    }, [settings.db_configured, refreshSec, mode, fetchMonitorData]);
 
-    // จัดการปุ่ม Fullscreen API
     const toggleFullscreen = async () => {
         if (!isFullscreen) {
             setIsFullscreen(true);
@@ -287,7 +257,7 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                     await document.documentElement.requestFullscreen();
                 }
             } catch {
-                // overlay fallback works even if browser blocks fullscreen
+                // fallback overlay
             }
         } else {
             setIsFullscreen(false);
@@ -311,52 +281,21 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
         return () => document.removeEventListener('fullscreenchange', onFsChange);
     }, [isFullscreen]);
 
-    const deptOptions = useMemo(
-        () => departments.map((d) => ({ value: d.id, label: d.dp_name })),
-        [departments]
-    );
-    const linkedUserOptions = useMemo(
-        () =>
-            users.map((u) => ({
-                value: u.id,
-                label: `${u.name} (${u.line_user_id ? 'ผูก LINE แล้ว' : 'ยังไม่ผูก LINE'})`,
-            })),
-        [users]
-    );
+    const overallStatus = !settings.db_configured
+        ? 'NOT_CONFIGURED'
+        : snapshot?.overall_status || 'OK';
 
-    const handleSaveSettings = (e: React.FormEvent) => {
-        e.preventDefault();
-        post('/replicate-monitor/settings', {
-            preserveScroll: true,
-            onSuccess: () => setSettingsModalOpen(false),
-        });
-    };
-
-    const handleTestLinePush = async () => {
-        setTestingLine(true);
-        try {
-            const res = await axios.post('/replicate-monitor/test-line');
-            Swal.fire({
-                icon: res.data?.success ? 'success' : 'warning',
-                title: res.data?.message || 'ส่งทดสอบแล้ว',
-            });
-        } catch (err: any) {
-            Swal.fire({
-                icon: 'error',
-                title: 'ไม่สามารถส่งทดสอบได้',
-                text: err?.response?.data?.message || 'กรุณาตรวจสอบการตั้งค่า LINE OA',
-            });
-        } finally {
-            setTestingLine(false);
-        }
-    };
-
-    const overallStatus = snapshot?.overall_status || 'OK';
     const overallTheme = useMemo(() => {
+        if (overallStatus === 'NOT_CONFIGURED') {
+            return {
+                color: 'secondary',
+                badgeText: 'รอผู้ดูแลระบบตั้งค่าการเชื่อมต่อ DB',
+                icon: 'tabler:database-cog',
+            };
+        }
         if (overallStatus === 'CRITICAL' || overallStatus === 'OFFLINE') {
             return {
                 color: 'danger',
-                hex: '#DC2626',
                 badgeText:
                     overallStatus === 'OFFLINE'
                         ? 'OFFLINE • ขาดการเชื่อมต่อ'
@@ -367,14 +306,12 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
         if (overallStatus === 'WARNING') {
             return {
                 color: 'warning',
-                hex: '#D97706',
                 badgeText: 'WARNING • กำลังซิงค์ข้อมูล',
                 icon: 'tabler:alert-triangle-filled',
             };
         }
         return {
             color: 'success',
-            hex: '#16A34A',
             badgeText: 'ONLINE • IN SYNC (ปกติ)',
             icon: 'tabler:circle-check-filled',
         };
@@ -422,7 +359,7 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
 
     return (
         <MainLayout>
-            <Head title="HOSxP Replicate Server Monitor (10.10.10.10 vs 10.10.10.20)" />
+            <Head title="HOSxP Replicate Server Monitor" />
 
             <style>{`
                 @keyframes repPulseBlink {
@@ -464,7 +401,6 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                         overflow: 'hidden',
                     }}
                 >
-                    {/* แถบหัวจอ TV */}
                     <div
                         style={{
                             background:
@@ -492,12 +428,11 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                                     Replicate Server Monitor &rarr; RCM ({hospitalName})
                                 </div>
                                 <div style={{ fontSize: '13.5px', opacity: 0.9 }}>
-                                    Main: <strong>{snapshot?.main_server?.host || '10.10.10.10'}</strong> (
+                                    Main: <strong>{mainHostDisplay}</strong> (
                                     {snapshot?.main_server?.online
                                         ? `${snapshot.main_server.latency_ms} ms`
                                         : 'OFFLINE'}
-                                    ) &harr; Replicate:{' '}
-                                    <strong>{snapshot?.replicate_server?.host || '10.10.10.20'}</strong> (
+                                    ) &harr; Replicate: <strong>{repHostDisplay}</strong> (
                                     {snapshot?.replicate_server?.online
                                         ? `${snapshot.replicate_server.latency_ms} ms`
                                         : 'OFFLINE'}
@@ -555,7 +490,6 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                         </div>
                     </div>
 
-                    {/* ตารางเปรียบเทียบเต็มจอขนาดตัวอักษรใหญ่ */}
                     <div style={{ flex: 1, overflowY: 'auto', padding: '12px 18px' }}>
                         <table
                             style={{
@@ -576,18 +510,12 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                                         No
                                     </th>
                                     <th className="py-2 px-3">Table Name</th>
-                                    <th
-                                        className="text-end py-2 px-3"
-                                        style={{ color: '#FACC15' }}
-                                    >
-                                        Count Main ({snapshot?.main_server?.host || '10.10.10.10'})
+                                    <th className="text-end py-2 px-3" style={{ color: '#FACC15' }}>
+                                        Count Main ({mainHostDisplay})
                                     </th>
                                     <th className="py-2 px-3">Last Data (Main)</th>
-                                    <th
-                                        className="text-end py-2 px-3"
-                                        style={{ color: '#38BDF8' }}
-                                    >
-                                        Count Replicate ({snapshot?.replicate_server?.host || '10.10.10.20'})
+                                    <th className="text-end py-2 px-3" style={{ color: '#38BDF8' }}>
+                                        Count Replicate ({repHostDisplay})
                                     </th>
                                     <th className="py-2 px-3">Last Data (Replicate)</th>
                                     <th className="text-center py-2 px-3">Replicate Status</th>
@@ -678,7 +606,6 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                         </table>
                     </div>
 
-                    {/* แถบข้อความวิ่งด้านล่างสไตล์ RCM */}
                     <div
                         style={{
                             backgroundColor:
@@ -695,7 +622,7 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                     >
                         <div className="rep-ticker-wrap">
                             <div className="rep-ticker-content">
-                                {data.announce_text} • สถานะปัจจุบัน: {snapshot?.overall_message || '-'} •
+                                {settings.announce_text} • สถานะปัจจุบัน: {snapshot?.overall_message || '-'} •
                                 อัปเดตล่าสุด: {snapshot?.checked_at || '-'} (รีเฟรชถัดไปใน {countdown} วินาที)
                             </div>
                         </div>
@@ -707,7 +634,7 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                 โหมดหน้าเว็บปกติ (Standard Web Dashboard)
                ═══════════════════════════════════════════════════════════════════════ */}
             <PageTitle
-                title="HOSxP Replicate Server Monitor (10.10.10.10 ↔ 10.10.10.20)"
+                title="HOSxP Replicate Server Monitor"
                 subTitle="ระบบเปรียบเทียบสถานะการสำรองข้อมูลแบบ Real-time ระหว่างเครื่องแม่ข่ายหลักและเครื่องสำรอง"
                 rightContent={
                     <div className="d-flex flex-wrap align-items-center gap-2">
@@ -715,14 +642,14 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                             <Button
                                 variant={mode === 'today' ? 'primary' : 'outline-primary'}
                                 onClick={() => setMode('today')}
-                                disabled={refreshing}
+                                disabled={refreshing || !settings.db_configured}
                             >
                                 ข้อมูลวันนี้ (Live เร็วสูง)
                             </Button>
                             <Button
                                 variant={mode === 'full' ? 'primary' : 'outline-primary'}
                                 onClick={() => setMode('full')}
-                                disabled={refreshing}
+                                disabled={refreshing || !settings.db_configured}
                             >
                                 นับทั้งตาราง (Full Count)
                             </Button>
@@ -730,11 +657,11 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
 
                         <Form.Select
                             size="sm"
-                            style={{ width: '140px' }}
+                            style={{ width: '145px' }}
                             value={refreshSec}
+                            disabled={!settings.db_configured}
                             onChange={(e) => setRefreshSec(parseInt(e.target.value, 10))}
                         >
-                            <option value={5}>รีเฟรชทุก 5 วิ ({countdown}s)</option>
                             <option value={10}>รีเฟรชทุก 10 วิ ({countdown}s)</option>
                             <option value={15}>รีเฟรชทุก 15 วิ ({countdown}s)</option>
                             <option value={30}>รีเฟรชทุก 30 วิ ({countdown}s)</option>
@@ -745,7 +672,7 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                         <Button
                             size="sm"
                             variant="outline-primary"
-                            disabled={refreshing}
+                            disabled={refreshing || !settings.db_configured}
                             onClick={() => fetchMonitorData(mode, true)}
                         >
                             <IconifyIcon icon="tabler:refresh" className="me-1" />
@@ -763,19 +690,21 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                             />
                         </Button>
 
-                        <Button
-                            size="sm"
-                            variant="outline-dark"
-                            onClick={() => setSettingsModalOpen(true)}
-                        >
-                            <IconifyIcon icon="tabler:bell-cog" className="me-1" />
-                            ตั้งค่าแจ้งเตือน LINE
-                        </Button>
+                        {isAdmin && (
+                            <Link
+                                href="/replicate-monitor/settings"
+                                className="btn btn-outline-dark btn-sm fw-semibold d-inline-flex align-items-center gap-1"
+                            >
+                                <IconifyIcon icon="tabler:database-cog" className="fs-16" />
+                                ตั้งค่าเชื่อมต่อ Server (Admin)
+                            </Link>
+                        )}
 
                         <Button
                             size="sm"
                             variant="dark"
                             className="fw-semibold"
+                            disabled={!settings.db_configured}
                             onClick={toggleFullscreen}
                         >
                             <IconifyIcon icon="tabler:device-tv" className="me-1" />
@@ -784,6 +713,34 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                     </div>
                 }
             />
+
+            {!settings.db_configured && (
+                <Alert
+                    variant="warning"
+                    className="d-flex flex-wrap align-items-center justify-content-between gap-2 py-3 mb-3"
+                >
+                    <div className="d-flex align-items-center gap-2">
+                        <IconifyIcon icon="tabler:database-cog" className="fs-26" />
+                        <div>
+                            <div className="fw-bold">
+                                ยังไม่ได้ตั้งค่าการเชื่อมต่อฐานข้อมูลเครื่องหลัก (Main) และเครื่องสำรอง (Replicate)
+                            </div>
+                            <div className="small">
+                                ระบบนี้ใช้การตั้งค่าจากหน้าผู้ดูแลระบบโดยตรง (ไม่อ่านจากไฟล์ .env) กรุณาระบุ IP, ชื่อฐานข้อมูล, Username และ Password เพื่อเริ่มมอนิเตอร์
+                            </div>
+                        </div>
+                    </div>
+                    {isAdmin && (
+                        <Link
+                            href="/replicate-monitor/settings"
+                            className="btn btn-primary btn-sm fw-bold px-3"
+                        >
+                            <IconifyIcon icon="tabler:settings" className="me-1" />
+                            ไปหน้าตั้งค่าเชื่อมต่อ Server ทันที
+                        </Link>
+                    )}
+                </Alert>
+            )}
 
             {/* การ์ดสถานะเครื่องหลัก สถานะภาพรวม และเครื่องสำรอง */}
             <Row className="g-3 mb-3">
@@ -794,8 +751,20 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                                 <span className="small fw-bold text-muted">
                                     MAIN PRODUCTION SERVER (ฐานจริง)
                                 </span>
-                                <Badge bg={snapshot?.main_server?.online ? 'success' : 'danger'}>
-                                    {snapshot?.main_server?.online ? 'ONLINE' : 'OFFLINE'}
+                                <Badge
+                                    bg={
+                                        !settings.db_configured
+                                            ? 'secondary'
+                                            : snapshot?.main_server?.online
+                                              ? 'success'
+                                              : 'danger'
+                                    }
+                                >
+                                    {!settings.db_configured
+                                        ? 'NOT SET'
+                                        : snapshot?.main_server?.online
+                                          ? 'ONLINE'
+                                          : 'OFFLINE'}
                                 </Badge>
                             </div>
                             <div className="d-flex align-items-center gap-2">
@@ -805,11 +774,16 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                                 />
                                 <div>
                                     <h4 className="fw-bold text-dark mb-0 font-monospace">
-                                        {snapshot?.main_server?.host || '10.10.10.10'}
+                                        {mainHostDisplay}
                                     </h4>
                                     <div className="small text-muted">
-                                        DB: <strong>{snapshot?.main_server?.database || 'hos'}</strong> •
-                                        Latency:{' '}
+                                        DB:{' '}
+                                        <strong>
+                                            {snapshot?.main_server?.database ||
+                                                settings.main_db_name ||
+                                                'hos'}
+                                        </strong>{' '}
+                                        • Latency:{' '}
                                         <strong className="text-primary">
                                             {snapshot?.main_server?.latency_ms ?? '-'} ms
                                         </strong>
@@ -827,9 +801,7 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                 </Col>
 
                 <Col md={4}>
-                    <Card
-                        className={`border-2 border-${overallTheme.color} shadow-sm h-100`}
-                    >
+                    <Card className={`border-2 border-${overallTheme.color} shadow-sm h-100`}>
                         <CardBody className="p-3 text-center d-flex flex-column justify-content-center">
                             <div>
                                 <Badge
@@ -845,7 +817,9 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                                 </Badge>
                             </div>
                             <div className="fw-bold text-dark mt-2">
-                                ตารางข้อมูลตรงกัน {okTablesCount} / {snapshot?.tables?.length || 9} ตาราง
+                                {settings.db_configured
+                                    ? `ตารางข้อมูลตรงกัน ${okTablesCount} / ${snapshot?.tables?.length || 9} ตาราง`
+                                    : 'รอการตั้งค่าเชื่อมต่อจาก Admin'}
                             </div>
                             <div className="small text-muted mt-1">
                                 เวลาเครื่อง: <strong className="font-monospace">{clockStr}</strong> •
@@ -863,9 +837,19 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                                     BACKUP / REPLICATE SERVER (ฐานสำรอง)
                                 </span>
                                 <Badge
-                                    bg={snapshot?.replicate_server?.online ? 'success' : 'danger'}
+                                    bg={
+                                        !settings.db_configured
+                                            ? 'secondary'
+                                            : snapshot?.replicate_server?.online
+                                              ? 'success'
+                                              : 'danger'
+                                    }
                                 >
-                                    {snapshot?.replicate_server?.online ? 'ONLINE' : 'OFFLINE'}
+                                    {!settings.db_configured
+                                        ? 'NOT SET'
+                                        : snapshot?.replicate_server?.online
+                                          ? 'ONLINE'
+                                          : 'OFFLINE'}
                                 </Badge>
                             </div>
                             <div className="d-flex align-items-center gap-2">
@@ -875,12 +859,16 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                                 />
                                 <div>
                                     <h4 className="fw-bold text-dark mb-0 font-monospace">
-                                        {snapshot?.replicate_server?.host || '10.10.10.20'}
+                                        {repHostDisplay}
                                     </h4>
                                     <div className="small text-muted">
                                         DB:{' '}
-                                        <strong>{snapshot?.replicate_server?.database || 'hos'}</strong> •
-                                        Latency:{' '}
+                                        <strong>
+                                            {snapshot?.replicate_server?.database ||
+                                                settings.rep_db_name ||
+                                                'hos'}
+                                        </strong>{' '}
+                                        • Latency:{' '}
                                         <strong className="text-info">
                                             {snapshot?.replicate_server?.latency_ms ?? '-'} ms
                                         </strong>
@@ -898,12 +886,14 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                 </Col>
             </Row>
 
-            {snapshot && snapshot.overall_status !== 'OK' && (
-                <Alert variant={overallTheme.color} className="py-2 mb-3 fw-semibold">
-                    <IconifyIcon icon={overallTheme.icon} className="me-2 fs-18" />
-                    {snapshot.overall_message}
-                </Alert>
-            )}
+            {snapshot &&
+                snapshot.overall_status !== 'OK' &&
+                snapshot.overall_status !== 'NOT_CONFIGURED' && (
+                    <Alert variant={overallTheme.color} className="py-2 mb-3 fw-semibold">
+                        <IconifyIcon icon={overallTheme.icon} className="me-2 fs-18" />
+                        {snapshot.overall_message}
+                    </Alert>
+                )}
 
             {/* ตารางเปรียบเทียบ Side-by-Side 9 ตารางหลัก */}
             <Card className="border-0 shadow-sm mb-3">
@@ -916,14 +906,18 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                                 style={{ height: '28px' }}
                             />
                             <span className="fw-bold text-dark">
-                                ตารางเปรียบเทียบข้อมูลฐานหลัก ({snapshot?.main_server?.host || '10.10.10.10'})
-                                เทียบกับฐานสำรอง ({snapshot?.replicate_server?.host || '10.10.10.20'})
+                                ตารางเปรียบเทียบข้อมูลฐานหลัก ({mainHostDisplay}) เทียบกับฐานสำรอง (
+                                {repHostDisplay})
                             </span>
                         </div>
                         <Badge bg="primary-subtle" className="text-primary">
+                            {settings.connection_via === 'direct_pdo'
+                                ? 'Direct PHP PDO'
+                                : 'HOSxP API Gateway'}{' '}
+                            •{' '}
                             {mode === 'today'
-                                ? 'โหมด: เปรียบเทียบรายการเคลื่อนไหววันนี้ + ข้อมูลล่าสุด (Indexed < 150ms)'
-                                : 'โหมด: เปรียบเทียบจำนวนแถวสะสมทั้งหมดทั้งตาราง (Full Table Count)'}
+                                ? 'เปรียบเทียบรายการเคลื่อนไหววันนี้ + ข้อมูลล่าสุด'
+                                : 'เปรียบเทียบจำนวนแถวสะสมทั้งตาราง (Full Count)'}
                         </Badge>
                     </div>
 
@@ -936,18 +930,28 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                                     </th>
                                     <th>Table Name</th>
                                     <th className="text-end" style={{ color: '#FDE047' }}>
-                                        Count Main ({snapshot?.main_server?.host || '10.10.10.10'})
+                                        Count Main ({mainHostDisplay})
                                     </th>
                                     <th>Last Data (Main)</th>
                                     <th className="text-end" style={{ color: '#7DD3FC' }}>
-                                        Count Replicate ({snapshot?.replicate_server?.host || '10.10.10.20'})
+                                        Count Replicate ({repHostDisplay})
                                     </th>
                                     <th>Last Data (Replicate)</th>
                                     <th className="text-center pe-3">Replicate Status</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {loading ? (
+                                {!settings.db_configured ? (
+                                    <tr>
+                                        <td colSpan={7} className="text-center py-5 text-muted">
+                                            <IconifyIcon
+                                                icon="tabler:database-cog"
+                                                className="fs-42 d-block mx-auto mb-2 opacity-50"
+                                            />
+                                            กรุณาตั้งค่าข้อมูลการเชื่อมต่อฐานข้อมูล Main และ Replicate ในหน้าผู้ดูแลระบบก่อนเริ่มมอนิเตอร์
+                                        </td>
+                                    </tr>
+                                ) : loading ? (
                                     <tr>
                                         <td colSpan={7} className="text-center py-5">
                                             <Spinner animation="border" size="sm" className="me-2" />
@@ -1080,231 +1084,6 @@ const ReplicateMonitorPage: React.FC<PageProps> = ({
                     )}
                 </CardBody>
             </Card>
-
-            {/* ── Modal ตั้งค่าเกณฑ์แจ้งเตือน LINE OA & สิทธิ์การเข้าดู ── */}
-            <Modal
-                show={settingsModalOpen}
-                onHide={() => setSettingsModalOpen(false)}
-                size="lg"
-                centered
-            >
-                <Form onSubmit={handleSaveSettings}>
-                    <Modal.Header closeButton>
-                        <Modal.Title className="fs-16 fw-bold">
-                            <IconifyIcon icon="tabler:brand-line" className="me-1 text-success fs-20" />
-                            ตั้งค่าเกณฑ์แจ้งเตือน Replicate Monitor & LINE OA อัตโนมัติ
-                        </Modal.Title>
-                    </Modal.Header>
-                    <Modal.Body>
-                        {!lineConfigured && (
-                            <Alert variant="warning" className="py-2 small">
-                                ยังไม่ได้ตั้งค่า LINE OA Channel Access Token ในเมนูตั้งค่า LINE OA สมาชิก
-                            </Alert>
-                        )}
-
-                        <Row className="g-3">
-                            <Col md={12}>
-                                <Form.Check
-                                    type="switch"
-                                    id="rep-line-switch"
-                                    label="เปิดส่งแจ้งเตือนเข้า LINE OA อัตโนมัติเมื่อ Replicate ค้างเกินเกณฑ์วิกฤตหรือเซิร์ฟเวอร์ดับ (พร้อมแจ้งเมื่อกลับมาปกติ)"
-                                    className="fw-semibold"
-                                    checked={data.line_alert_enabled}
-                                    onChange={(e) =>
-                                        setData('line_alert_enabled', e.target.checked)
-                                    }
-                                />
-                            </Col>
-
-                            <Col md={4}>
-                                <Form.Label className="small fw-semibold">
-                                    เกณฑ์เฝ้าระวัง Warning (แถว)
-                                </Form.Label>
-                                <Form.Control
-                                    size="sm"
-                                    type="number"
-                                    min={1}
-                                    value={data.warn_threshold}
-                                    onChange={(e) =>
-                                        setData(
-                                            'warn_threshold',
-                                            parseInt(e.target.value, 10) || 3
-                                        )
-                                    }
-                                />
-                            </Col>
-                            <Col md={4}>
-                                <Form.Label className="small fw-semibold text-danger">
-                                    เกณฑ์วิกฤตส่ง LINE Critical (แถว)
-                                </Form.Label>
-                                <Form.Control
-                                    size="sm"
-                                    type="number"
-                                    min={1}
-                                    value={data.critical_threshold}
-                                    onChange={(e) =>
-                                        setData(
-                                            'critical_threshold',
-                                            parseInt(e.target.value, 10) || 10
-                                        )
-                                    }
-                                />
-                                <Form.Text className="text-muted">
-                                    ค่าเริ่มต้น 10 แถว (ตาม repl_check.php เดิม)
-                                </Form.Text>
-                            </Col>
-                            <Col md={4}>
-                                <Form.Label className="small fw-semibold">
-                                    เว้นวรรคแจ้งซ้ำ Cooldown (นาที)
-                                </Form.Label>
-                                <Form.Control
-                                    size="sm"
-                                    type="number"
-                                    min={1}
-                                    value={data.cooldown_minutes}
-                                    onChange={(e) =>
-                                        setData(
-                                            'cooldown_minutes',
-                                            parseInt(e.target.value, 10) || 15
-                                        )
-                                    }
-                                />
-                            </Col>
-
-                            <Col md={12}>
-                                <Form.Check
-                                    type="checkbox"
-                                    id="notify-admins-chk"
-                                    label="ส่งแจ้งเตือนถึงผู้ดูแลระบบ (Admin) ทุกคนที่ผูกบัญชี LINE OA ไว้"
-                                    checked={data.notify_admins}
-                                    onChange={(e) => setData('notify_admins', e.target.checked)}
-                                />
-                            </Col>
-
-                            <Col md={6}>
-                                <Form.Label className="small fw-semibold">
-                                    หน่วยงานผู้รับแจ้งเตือน LINE OA
-                                </Form.Label>
-                                <Select
-                                    isMulti
-                                    options={deptOptions}
-                                    value={deptOptions.filter((o) =>
-                                        data.notify_department_ids.includes(o.value)
-                                    )}
-                                    onChange={(sel) =>
-                                        setData(
-                                            'notify_department_ids',
-                                            sel.map((s) => s.value)
-                                        )
-                                    }
-                                    placeholder="เลือกหน่วยงาน เช่น กลุ่มงานสุขภาพดิจิทัล..."
-                                />
-                            </Col>
-                            <Col md={6}>
-                                <Form.Label className="small fw-semibold">
-                                    ผู้รับแจ้งเตือน LINE OA เพิ่มเติมรายบุคคล
-                                </Form.Label>
-                                <Select
-                                    isMulti
-                                    options={linkedUserOptions}
-                                    value={linkedUserOptions.filter((o) =>
-                                        data.notify_user_ids.includes(o.value)
-                                    )}
-                                    onChange={(sel) =>
-                                        setData(
-                                            'notify_user_ids',
-                                            sel.map((s) => s.value)
-                                        )
-                                    }
-                                    placeholder="เลือกรายชื่อ..."
-                                />
-                            </Col>
-
-                            <Col md={12}>
-                                <Form.Label className="small fw-semibold">
-                                    ข้อความแถบวิ่งด้านล่างในโหมดจอ TV (Footer Ticker Text)
-                                </Form.Label>
-                                <Form.Control
-                                    size="sm"
-                                    value={data.announce_text}
-                                    onChange={(e) => setData('announce_text', e.target.value)}
-                                />
-                            </Col>
-
-                            {isAdmin && (
-                                <>
-                                    <Col md={6}>
-                                        <Form.Label className="small fw-semibold">
-                                            หน่วยงานที่มีสิทธิ์เข้าดูหน้า Replicate Monitor
-                                        </Form.Label>
-                                        <Select
-                                            isMulti
-                                            options={deptOptions}
-                                            value={deptOptions.filter((o) =>
-                                                data.allowed_department_ids.includes(o.value)
-                                            )}
-                                            onChange={(sel) =>
-                                                setData(
-                                                    'allowed_department_ids',
-                                                    sel.map((s) => s.value)
-                                                )
-                                            }
-                                        />
-                                    </Col>
-                                    <Col md={6}>
-                                        <Form.Label className="small fw-semibold">
-                                            บุคลากรที่มีสิทธิ์เข้าดูเพิ่มเติมรายบุคคล
-                                        </Form.Label>
-                                        <Select
-                                            isMulti
-                                            options={linkedUserOptions}
-                                            value={linkedUserOptions.filter((o) =>
-                                                data.allowed_user_ids.includes(o.value)
-                                            )}
-                                            onChange={(sel) =>
-                                                setData(
-                                                    'allowed_user_ids',
-                                                    sel.map((s) => s.value)
-                                                )
-                                            }
-                                        />
-                                    </Col>
-                                </>
-                            )}
-                        </Row>
-                    </Modal.Body>
-                    <Modal.Footer className="d-flex justify-content-between">
-                        <Button
-                            size="sm"
-                            variant="outline-success"
-                            disabled={testingLine}
-                            onClick={handleTestLinePush}
-                        >
-                            <IconifyIcon icon="tabler:send" className="me-1" />
-                            {testingLine
-                                ? 'กำลังส่งทดสอบ...'
-                                : 'ทดสอบส่งการ์ดแจ้งเตือนเข้า LINE ทันที'}
-                        </Button>
-                        <div className="d-flex gap-2">
-                            <Button
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => setSettingsModalOpen(false)}
-                            >
-                                ปิด
-                            </Button>
-                            <Button
-                                size="sm"
-                                type="submit"
-                                variant="primary"
-                                disabled={processing}
-                            >
-                                บันทึกการตั้งค่า
-                            </Button>
-                        </div>
-                    </Modal.Footer>
-                </Form>
-            </Modal>
         </MainLayout>
     );
 };

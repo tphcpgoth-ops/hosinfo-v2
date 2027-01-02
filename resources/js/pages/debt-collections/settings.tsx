@@ -5,13 +5,20 @@ import IconifyIcon from '@/components/wrappers/IconifyIcon';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { Alert, Badge, Button, Card, CardBody, Col, Form, Row } from 'react-bootstrap';
 import Select from 'react-select';
+import { findSignatureUrlByName } from '@/utils/signatureMatch';
 import { buildClientThaiQrPayload, DebtSettings } from './constants';
 import { ThaiQrPaymentCard } from './components/VectorQrSvg';
 
 interface SettingsPageProps {
     settings: DebtSettings;
     departments: Array<{ id: number; dp_name: string }>;
-    users: Array<{ id: number; name: string; role: string; department_id: number | null }>;
+    users: Array<{
+        id: number;
+        name: string;
+        role: string;
+        department_id: number | null;
+        signature_url?: string | null;
+    }>;
     isAdmin: boolean;
     hospitalName: string;
 }
@@ -357,10 +364,30 @@ const DebtCollectionSettingsPage: React.FC<SettingsPageProps> = ({
                                         <Form.Label className="fw-semibold">ชื่อ-สกุล ผู้ลงนามในหนังสือ</Form.Label>
                                         <Form.Control
                                             type="text"
+                                            list="debt-settings-signers"
                                             value={data.signer_name}
                                             onChange={(e) => setData('signer_name', e.target.value)}
                                             placeholder="เว้นว่างเพื่อให้แสดงเส้นประกรอกเองได้"
                                         />
+                                        <datalist id="debt-settings-signers">
+                                            {users.map((u) => (
+                                                <option key={u.id} value={u.name} />
+                                            ))}
+                                        </datalist>
+                                        {(() => {
+                                            const matchedSig = findSignatureUrlByName(data.signer_name, users);
+                                            if (!data.signer_name.trim()) return null;
+                                            return matchedSig ? (
+                                                <div className="small text-success mt-1 d-flex align-items-center gap-1">
+                                                    <IconifyIcon icon="tabler:circle-check-filled" />
+                                                    <span>พบภาพลายเซ็นในโปรไฟล์พร้อมพิมพ์</span>
+                                                </div>
+                                            ) : (
+                                                <div className="small text-muted mt-1">
+                                                    หากต้องการแสดงรูปลายเซ็น ให้อัปโหลดในหน้าข้อมูลส่วนตัวของผู้ลงนาม
+                                                </div>
+                                            );
+                                        })()}
                                     </Col>
                                     <Col md={4}>
                                         <Form.Label className="fw-semibold">ตำแหน่งผู้ลงนาม</Form.Label>

@@ -311,10 +311,27 @@ class DischargeFollowupController extends Controller
      */
     public function show($id)
     {
-        $followup = DischargeFollowup::findOrFail($id);
+        $followup = DischargeFollowup::with('creator:id,name,signature_image')->findOrFail($id);
+
+        $recorderSignatureUrl = null;
+        $recorderName = trim((string) ($followup->recorder_name ?? ''));
+        if ($recorderName !== '') {
+            $matchedUser = \App\Models\User::where('name', $recorderName)
+                ->whereNotNull('signature_image')
+                ->first(['id', 'name', 'signature_image']);
+            if ($matchedUser) {
+                $recorderSignatureUrl = $matchedUser->signature_url;
+            }
+        }
+        if (!$recorderSignatureUrl && $followup->creator && $followup->creator->signature_url) {
+            if ($recorderName === '' || $recorderName === trim((string) $followup->creator->name)) {
+                $recorderSignatureUrl = $followup->creator->signature_url;
+            }
+        }
 
         return Inertia::render('discharge-followups/show', [
             'followup' => $followup,
+            'recorderSignatureUrl' => $recorderSignatureUrl,
         ]);
     }
 

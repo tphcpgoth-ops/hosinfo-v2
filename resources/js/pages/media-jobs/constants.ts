@@ -93,13 +93,14 @@ export interface MediaJobItem {
     requester?: {
         id: number;
         name: string;
+        signature_url?: string | null;
         line_user_id?: string | null;
         line_display_name?: string | null;
         department?: { id: number; dp_name: string } | null;
     } | null;
     department?: { id: number; dp_name: string } | null;
     category?: MediaCategoryItem | null;
-    assignee?: { id: number; name: string } | null;
+    assignee?: { id: number; name: string; signature_url?: string | null } | null;
     attachments?: MediaAttachmentItem[];
     logs?: MediaLogItem[];
     evaluation?: MediaEvaluationItem | null;

@@ -447,13 +447,15 @@ const MediaJobsIndexPage: React.FC<IndexProps> = ({
                                                             />
                                                             <span>{job.status === 'delivered' ? 'ตรวจรับงาน' : 'เปิดดู'}</span>
                                                         </Link>
-                                                        <Link
-                                                            href={`/media-jobs/${job.id}/print`}
-                                                            className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center"
-                                                            title="พิมพ์เอกสารสรุปการรับงาน (A4)"
-                                                        >
-                                                            <IconifyIcon icon="tabler:printer" className="fs-15" />
-                                                        </Link>
+                                                        {isStaff && (
+                                                            <Link
+                                                                href={`/media-jobs/${job.id}/print`}
+                                                                className="btn btn-sm btn-outline-secondary d-inline-flex align-items-center"
+                                                                title="พิมพ์เอกสารสรุปการรับงาน (A4)"
+                                                            >
+                                                                <IconifyIcon icon="tabler:printer" className="fs-15" />
+                                                            </Link>
+                                                        )}
                                                     </div>
                                                 </td>
                                             </tr>

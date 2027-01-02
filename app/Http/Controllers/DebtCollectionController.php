@@ -575,11 +575,16 @@ class DebtCollectionController extends Controller
             return $arr;
         });
 
+        $signableUsers = User::where('is_active', 1)
+            ->orderBy('name')
+            ->get(['id', 'name', 'role', 'signature_image']);
+
         return Inertia::render('debt-collections/print', [
             'letters' => $preparedLetters,
             'settings' => $settings,
             'hospitalName' => config('hospital.name', 'โรงพยาบาลสมเด็จพระยุพราชตะพานหิน'),
             'initialViewMode' => $request->input('mode', 'letter'), // letter | envelope
+            'signableUsers' => $signableUsers,
         ]);
     }
 
@@ -756,7 +761,7 @@ class DebtCollectionController extends Controller
 
         $settings = $this->getSettingsSnapshot();
         $departments = Department::orderBy('dp_name')->get(['id', 'dp_name']);
-        $users = User::where('is_active', 1)->orderBy('name')->get(['id', 'name', 'role', 'department_id']);
+        $users = User::where('is_active', 1)->orderBy('name')->get(['id', 'name', 'role', 'department_id', 'signature_image']);
 
         return Inertia::render('debt-collections/settings', [
             'settings' => $settings,

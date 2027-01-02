@@ -4,6 +4,7 @@ import IconifyIcon from '@/components/wrappers/IconifyIcon';
 import MainLayout from '@/layouts/MainLayout';
 import { Button, Card, CardBody, Col, Form, Row } from 'react-bootstrap';
 import { Head, Link } from '@inertiajs/react';
+import { findSignatureUrlByName, SignableUserItem } from '@/utils/signatureMatch';
 import {
     formatThaiDateBE,
     formatThaiDateTimeBE,
@@ -17,7 +18,8 @@ interface PrintPageProps {
     job: MediaJobItem;
     hospitalName: string;
     defaultReceiverName: string;
-    staffList: Array<{ id: number; name: string }>;
+    staffList: Array<{ id: number; name: string; signature_url?: string | null }>;
+    signableUsers?: SignableUserItem[];
 }
 
 const DottedText: React.FC<{ value?: string | null; minWidth?: string; align?: 'left' | 'center' }> = ({
@@ -49,6 +51,7 @@ const MediaJobPrintPage: React.FC<PrintPageProps> = ({
     hospitalName = 'โรงพยาบาลสมเด็จพระยุพราชตะพานหิน',
     defaultReceiverName = '',
     staffList = [],
+    signableUsers = [],
 }) => {
     const [receiverName, setReceiverName] = useState<string>(defaultReceiverName);
     const [receiverPosition, setReceiverPosition] = useState<string>('เจ้าหน้าที่งานโสตศิลป์');
@@ -56,6 +59,18 @@ const MediaJobPrintPage: React.FC<PrintPageProps> = ({
     const [approverPosition, setApproverPosition] = useState<string>('หัวหน้ากลุ่มงานสุขภาพดิจิทัล');
     const [materialNotes, setMaterialNotes] = useState<string>(job.staff_note || '');
     const [showMaterialBox, setShowMaterialBox] = useState<boolean>(true);
+    const [showSignatures, setShowSignatures] = useState<boolean>(true);
+
+    const requesterSignatureUrl = showSignatures
+        ? job.requester?.signature_url || findSignatureUrlByName(job.requester?.name, signableUsers)
+        : null;
+    const receiverSignatureUrl = showSignatures
+        ? findSignatureUrlByName(receiverName, signableUsers) ||
+          findSignatureUrlByName(receiverName, staffList)
+        : null;
+    const approverSignatureUrl = showSignatures
+        ? findSignatureUrlByName(approverName, signableUsers)
+        : null;
 
     const effUrgency = getEffectiveUrgency(job);
     const urgencyCfg = URGENCY_CONFIG[effUrgency] || URGENCY_CONFIG.normal;
@@ -184,13 +199,22 @@ const MediaJobPrintPage: React.FC<PrintPageProps> = ({
                                 <IconifyIcon icon="tabler:edit" className="fs-18" />
                                 <span>ปรับข้อความผู้รับงาน / ผู้อนุมัติ / รายการวัสดุก่อนสั่งพิมพ์ (เว้นว่างไว้หากต้องการเขียนด้วยลายมือ)</span>
                             </div>
-                            <Form.Check
-                                type="switch"
-                                id="toggle-material-box"
-                                label={<span className="small fw-semibold">แสดงช่องบันทึกวัสดุที่ใช้จัดทำงาน</span>}
-                                checked={showMaterialBox}
-                                onChange={(e) => setShowMaterialBox(e.target.checked)}
-                            />
+                            <div className="d-flex flex-wrap align-items-center gap-3">
+                                <Form.Check
+                                    type="switch"
+                                    id="toggle-signature-img"
+                                    label={<span className="small fw-semibold">แสดงภาพลายเซ็นจากโปรไฟล์</span>}
+                                    checked={showSignatures}
+                                    onChange={(e) => setShowSignatures(e.target.checked)}
+                                />
+                                <Form.Check
+                                    type="switch"
+                                    id="toggle-material-box"
+                                    label={<span className="small fw-semibold">แสดงช่องบันทึกวัสดุที่ใช้จัดทำงาน</span>}
+                                    checked={showMaterialBox}
+                                    onChange={(e) => setShowMaterialBox(e.target.checked)}
+                                />
+                            </div>
                         </div>
 
                         <Row className="g-2">
@@ -227,10 +251,16 @@ const MediaJobPrintPage: React.FC<PrintPageProps> = ({
                                 <Form.Control
                                     size="sm"
                                     type="text"
+                                    list="media-approver-datalist"
                                     placeholder="เว้นว่างเพื่อให้เซ็นและเขียนชื่อ..."
                                     value={approverName}
                                     onChange={(e) => setApproverName(e.target.value)}
                                 />
+                                <datalist id="media-approver-datalist">
+                                    {signableUsers.map((u) => (
+                                        <option key={u.id} value={u.name} />
+                                    ))}
+                                </datalist>
                             </Col>
 
                             <Col md={3} sm={6}>
@@ -451,9 +481,26 @@ const MediaJobPrintPage: React.FC<PrintPageProps> = ({
                         <tr>
                             {/* ช่องที่ 1: ผู้ขอรับบริการ */}
                             <td style={{ width: '33.33%', textAlign: 'center', padding: '14px 8px 12px' }}>
-                                <div style={{ fontWeight: 700, marginBottom: '26px', fontSize: '13.5px' }}>
+                                <div style={{ fontWeight: 700, marginBottom: requesterSignatureUrl ? '4px' : '26px', fontSize: '13.5px' }}>
                                     ผู้ขอรับบริการ (ผู้ขอ)
                                 </div>
+                                {requesterSignatureUrl && (
+                                    <div
+                                        style={{
+                                            height: '44px',
+                                            display: 'flex',
+                                            alignItems: 'flex-end',
+                                            justifyContent: 'center',
+                                            marginBottom: '-6px',
+                                        }}
+                                    >
+                                        <img
+                                            src={requesterSignatureUrl}
+                                            alt="ลายเซ็นผู้ขอ"
+                                            style={{ maxHeight: '42px', maxWidth: '145px', objectFit: 'contain' }}
+                                        />
+                                    </div>
+                                )}
                                 <div className="mb-1">
                                     ลงชื่อ <DottedText value="" minWidth="145px" />
                                 </div>
@@ -470,9 +517,26 @@ const MediaJobPrintPage: React.FC<PrintPageProps> = ({
 
                             {/* ช่องที่ 2: ผู้รับงาน */}
                             <td style={{ width: '33.33%', textAlign: 'center', padding: '14px 8px 12px' }}>
-                                <div style={{ fontWeight: 700, marginBottom: '26px', fontSize: '13.5px' }}>
+                                <div style={{ fontWeight: 700, marginBottom: receiverSignatureUrl ? '4px' : '26px', fontSize: '13.5px' }}>
                                     ผู้รับงาน (งานโสตศิลป์)
                                 </div>
+                                {receiverSignatureUrl && (
+                                    <div
+                                        style={{
+                                            height: '44px',
+                                            display: 'flex',
+                                            alignItems: 'flex-end',
+                                            justifyContent: 'center',
+                                            marginBottom: '-6px',
+                                        }}
+                                    >
+                                        <img
+                                            src={receiverSignatureUrl}
+                                            alt="ลายเซ็นผู้รับงาน"
+                                            style={{ maxHeight: '42px', maxWidth: '145px', objectFit: 'contain' }}
+                                        />
+                                    </div>
+                                )}
                                 <div className="mb-1">
                                     ลงชื่อ <DottedText value="" minWidth="145px" />
                                 </div>
@@ -494,15 +558,32 @@ const MediaJobPrintPage: React.FC<PrintPageProps> = ({
 
                             {/* ช่องที่ 3: ผู้อนุมัติ */}
                             <td style={{ width: '33.34%', textAlign: 'center', padding: '14px 8px 12px' }}>
-                                <div style={{ fontWeight: 700, marginBottom: '8px', fontSize: '13.5px' }}>ผู้อนุมัติ</div>
+                                <div style={{ fontWeight: 700, marginBottom: '6px', fontSize: '13.5px' }}>ผู้อนุมัติ</div>
                                 <div
-                                    className="d-flex justify-content-center gap-3 mb-2"
+                                    className="d-flex justify-content-center gap-3 mb-1"
                                     style={{ fontSize: '12.5px', fontWeight: 600 }}
                                 >
                                     <span>☐ อนุมัติ</span>
                                     <span>☐ ไม่อนุมัติ</span>
                                 </div>
-                                <div className="mb-1" style={{ marginTop: '8px' }}>
+                                {approverSignatureUrl && (
+                                    <div
+                                        style={{
+                                            height: '40px',
+                                            display: 'flex',
+                                            alignItems: 'flex-end',
+                                            justifyContent: 'center',
+                                            marginBottom: '-6px',
+                                        }}
+                                    >
+                                        <img
+                                            src={approverSignatureUrl}
+                                            alt="ลายเซ็นผู้อนุมัติ"
+                                            style={{ maxHeight: '38px', maxWidth: '145px', objectFit: 'contain' }}
+                                        />
+                                    </div>
+                                )}
+                                <div className="mb-1" style={{ marginTop: approverSignatureUrl ? '0px' : '8px' }}>
                                     ลงชื่อ <DottedText value="" minWidth="145px" />
                                 </div>
                                 <div className="mb-1">

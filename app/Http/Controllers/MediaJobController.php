@@ -304,7 +304,7 @@ class MediaJobController extends Controller
             'category',
             'assignee',
             'attachments',
-            'logs.actor:id,name',
+            'logs.actor:id,name,signature_image',
         ])->findOrFail($id);
 
         // หาชื่อผู้รับงานจากผู้รับผิดชอบที่มอบหมาย หรือจากประวัติผู้กดรับงานเข้าคิว
@@ -312,11 +312,16 @@ class MediaJobController extends Controller
         $defaultReceiverName = $job->assignee?->name
             ?: ($acceptedLog?->actor?->name ?: '');
 
+        $signableUsers = User::where('is_active', 1)
+            ->orderBy('name')
+            ->get(['id', 'name', 'role', 'department_id', 'signature_image']);
+
         return Inertia::render('media-jobs/print', [
             'job' => $job,
             'hospitalName' => config('hospital.name', 'โรงพยาบาลสมเด็จพระยุพราชตะพานหิน'),
             'defaultReceiverName' => $defaultReceiverName,
             'staffList' => $this->getMediaStaffUsers(),
+            'signableUsers' => $signableUsers,
         ]);
     }
 
@@ -1206,7 +1211,7 @@ class MediaJobController extends Controller
                   ->orWhereIn('department_id', $deptIds);
             })
             ->orderBy('name')
-            ->get(['id', 'name', 'department_id', 'role', 'line_user_id']);
+            ->get(['id', 'name', 'department_id', 'role', 'line_user_id', 'signature_image']);
     }
 
     private function getUserLineStatus(User $user): array

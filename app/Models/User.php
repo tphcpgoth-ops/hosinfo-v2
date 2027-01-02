@@ -21,6 +21,7 @@ class User extends Authenticatable
         'name',
         'email',
         'avatar',
+        'signature_image',
         'password',
         'role',
         'department_id',
@@ -47,6 +48,23 @@ class User extends Authenticatable
         'remember_token',
         'line_link_code',
     ];
+
+    /**
+     * Append computed URLs for frontend & printable documents.
+     *
+     * @var list<string>
+     */
+    protected $appends = [
+        'signature_url',
+    ];
+
+    public function getSignatureUrlAttribute(): ?string
+    {
+        if (empty($this->signature_image)) {
+            return null;
+        }
+        return '/storage/' . ltrim($this->signature_image, '/');
+    }
 
     /**
      * Get the attributes that should be cast.

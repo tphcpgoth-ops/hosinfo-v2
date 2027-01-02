@@ -7,6 +7,7 @@ import { Link, router, usePage } from '@inertiajs/react';
 import axios from 'axios';
 import Swal from 'sweetalert2';
 import avatar1 from '@/images/users/avatar-2.jpg';
+import SignatureManagerCard from '@/components/SignatureManagerCard';
 
 interface User {
     id: number;
@@ -15,6 +16,8 @@ interface User {
     phone?: string | null;
     role: string;
     avatar?: string;
+    signature_image?: string | null;
+    signature_url?: string | null;
     line_user_id?: string | null;
     line_display_name?: string | null;
     line_picture_url?: string | null;
@@ -212,10 +215,16 @@ const ProfilePage = ({ user, lineConfig }: Props) => {
                             <div className="mt-4 mb-2 pt-3 text-center">
                                 <p className="mb-1 fs-18 fw-semibold text-dark">{user.name}</p>
                                 <p className="mb-2 fw-medium text-muted">บทบาท: {user.role.toUpperCase()}</p>
-                                <Badge bg={isLinked ? 'success-subtle' : 'secondary-subtle'} className={isLinked ? 'text-success border border-success-subtle' : 'text-muted'}>
-                                    <IconifyIcon icon="tabler:brand-line" className="me-1" />
-                                    {isLinked ? `ผูก LINE แล้ว (${lineDisplayName || 'LINE'})` : 'ยังไม่ได้ผูกบัญชี LINE OA'}
-                                </Badge>
+                                <div className="d-flex flex-wrap justify-content-center gap-1">
+                                    <Badge bg={isLinked ? 'success-subtle' : 'secondary-subtle'} className={isLinked ? 'text-success border border-success-subtle' : 'text-muted'}>
+                                        <IconifyIcon icon="tabler:brand-line" className="me-1" />
+                                        {isLinked ? `ผูก LINE แล้ว (${lineDisplayName || 'LINE'})` : 'ยังไม่ได้ผูกบัญชี LINE OA'}
+                                    </Badge>
+                                    <Badge bg={user.signature_url ? 'primary-subtle' : 'secondary-subtle'} className={user.signature_url ? 'text-primary border border-primary-subtle' : 'text-muted'}>
+                                        <IconifyIcon icon="tabler:signature" className="me-1" />
+                                        {user.signature_url ? 'มีลายเซ็นแล้ว' : 'ยังไม่มีลายเซ็น'}
+                                    </Badge>
+                                </div>
                                 {uploading && (
                                     <p className="text-primary small mt-1">
                                         <IconifyIcon icon="svg-spinners:180-ring-with-halves" className="me-1" />
@@ -412,6 +421,14 @@ const ProfilePage = ({ user, lineConfig }: Props) => {
                             )}
                         </CardBody>
                     </Card>
+
+                    {/* ── ส่วนบันทึกและจัดการภาพลายเซ็นอิเล็กทรอนิกส์สำหรับเอกสารพิมพ์ ── */}
+                    <SignatureManagerCard
+                        userId={user.id}
+                        userName={user.name}
+                        signatureUrl={user.signature_url}
+                        isSelf={true}
+                    />
 
                     {/* Detailed Information Card */}
                     <Card className="shadow-sm border-0">

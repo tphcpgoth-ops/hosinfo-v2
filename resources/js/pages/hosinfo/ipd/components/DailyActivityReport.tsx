@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Card, CardBody, Row, Col, Form, Button, Table, Spinner, Badge } from 'react-bootstrap';
+import { usePage } from '@inertiajs/react';
 import IconifyIcon from '@/components/wrappers/IconifyIcon';
 import axios from 'axios';
 import ReactApexChart from 'react-apexcharts';
@@ -22,9 +23,17 @@ const DailyActivityReport = ({ api_token, external_api_url, wards = [] }: DailyR
     const [reportData, setReportData] = useState<any>(null);
 
     // Form inputs for print signature
-    const [reporterName, setReporterName] = useState<string>('');
+    const { auth } = usePage().props as any;
+    const currentUser = auth?.user;
+    const [reporterName, setReporterName] = useState<string>(currentUser?.name || '');
     const [reporterPos, setReporterPos] = useState<string>('');
     const [inspectorName, setInspectorName] = useState<string>('');
+    const reporterSigUrl =
+        currentUser?.signature_url &&
+        reporterName.trim() !== '' &&
+        reporterName.trim() === String(currentUser?.name || '').trim()
+            ? currentUser.signature_url
+            : null;
 
     const fetchReport = async (ward: string, ym: string) => {
         try {
@@ -233,8 +242,16 @@ const DailyActivityReport = ({ api_token, external_api_url, wards = [] }: DailyR
                             <strong>พ.ศ.:</strong> <span className="text-primary">{thaiYM.yearBE}</span> &nbsp;&nbsp;
                             <strong>จำนวนเตียง:</strong> <span className="text-danger fw-bold">{reportData?.bed_count || 0}</span> เตียง
                         </div>
-                        <div>
-                            <strong>ผู้รายงาน:</strong> {reporterName || '...........................................'} &nbsp;&nbsp;
+                        <div className="d-flex align-items-center flex-wrap gap-1">
+                            <strong>ผู้รายงาน:</strong>{' '}
+                            {reporterSigUrl && (
+                                <img
+                                    src={reporterSigUrl}
+                                    alt="ลายเซ็นผู้รายงาน"
+                                    style={{ maxHeight: '28px', maxWidth: '95px', objectFit: 'contain' }}
+                                />
+                            )}
+                            <span>{reporterName || '...........................................'}</span> &nbsp;&nbsp;
                             <strong>ตำแหน่ง:</strong> {reporterPos || '...........................'} &nbsp;&nbsp; / &nbsp;&nbsp;
                             <strong>ตรวจสอบโดย:</strong> {inspectorName || '...........................................'}
                         </div>
